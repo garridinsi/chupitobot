@@ -47,8 +47,26 @@ async def emojis_permitidos_en(
 ) -> list[str]:
     """Un grupo puede restringir sus reacciones. Mejor no ofrecer lo que va a fallar.
 
-    `available_reactions is None` significa «todas las estándar». Una lista vacía significa
-    que el grupo tiene las reacciones apagadas.
+    OJO, esto es contraintuitivo y está medido contra la API real, no adivinado: la API cruda
+    de Telegram OMITE el campo `available_reactions` cuando el grupo permite todas las
+    reacciones estándar (verificado con `curl` contra un grupo real: la clave no aparece en el
+    JSON). Pero python-telegram-bot convierte ese campo ausente en una **tupla vacía**, no en
+    `None`. Con PTB no hay forma de distinguir "el campo no vino" de "vino como lista vacía":
+    las dos llegan como `()`.
+
+    Por eso una secuencia vacía se trata aquí como "todas las estándar permitidas", NO como
+    "ninguna permitida". La versión anterior de esta función hacía lo contrario y era un bug de
+    producción: casi ningún grupo restringe sus reacciones a mano, así que el caso normal caía
+    en "ninguna permitida" y el panel no dejaba dar de alta ni una sola palabra en el caso
+    corriente. Si de verdad hay que fallar hacia un lado, que sea ofreciendo emoji que quizá no
+    funcionen, no bloqueando la configuración entera.
+
+    Si un grupo SÍ tiene las reacciones realmente desactivadas, el intento de reaccionar falla
+    en el grupo, y `_reaccion_rechazada` (`handlers/group.py`) ya desactiva esa regla en
+    concreto y avisa al admin con el motivo — ese caso raro está cubierto por otro camino, no
+    por este. El mensaje de "reacciones restringidas" del panel se reserva para cuando la lista
+    SÍ trae contenido pero, tras filtrar por los 73 emoji válidos como reacción de bot, no queda
+    ninguno utilizable: eso sí es una restricción real e incompatible.
     """
     try:
         chat = await context.bot.get_chat(chat_id)
@@ -57,7 +75,7 @@ async def emojis_permitidos_en(
         return list(ALLOWED_EMOJI)
 
     disponibles = getattr(chat, "available_reactions", None)
-    if disponibles is None:
+    if not disponibles:
         return list(ALLOWED_EMOJI)
     permitidos = {
         str(reaccion.emoji) for reaccion in disponibles if getattr(reaccion, "emoji", None)

@@ -3,7 +3,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from telegram import CallbackQuery, Chat, Message, Update, User
+from telegram import CallbackQuery, Chat, Message, ReactionTypeCustomEmoji, Update, User
 
 from chupitobot.config import Settings
 from chupitobot.container import Services
@@ -29,7 +29,10 @@ class BotDePanel(BotFalso):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        # None = "todas las estándar". Lista vacía = el grupo desactivó las reacciones.
+        # None o lista vacía = "todas las estándar" (así es como PTB representa el caso normal
+        # en el que Telegram omite el campo). Para simular una restricción real, hay que dar
+        # una lista NO vacía cuyo contenido no deje ningún emoji utilizable tras filtrar
+        # (p. ej. solo `ReactionTypeCustomEmoji`, que no tiene atributo `.emoji`).
         self.reacciones_disponibles: list[Any] | None = None
 
     async def get_chat(self, chat_id: int) -> Any:
@@ -229,7 +232,7 @@ async def test_un_grupo_con_las_reacciones_desactivadas_no_ofrece_teclado(
 ) -> None:
     servicio, bot = servicios
     await servicio.admins.link(CHAT, 7)
-    cast(BotDePanel, bot).reacciones_disponibles = []
+    cast(BotDePanel, bot).reacciones_disponibles = [ReactionTypeCustomEmoji(custom_emoji_id="123")]
     contexto.user_data = {"esperando": ("palabra", CHAT)}
 
     await on_private_text(update_texto_privado("cerveza"), cast(Any, contexto))
@@ -334,7 +337,7 @@ async def test_cambiar_emoji_de_una_regla_con_reacciones_desactivadas_lo_dice(
     servicio, bot = servicios
     await servicio.admins.link(CHAT, 7)
     regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
-    cast(BotDePanel, bot).reacciones_disponibles = []
+    cast(BotDePanel, bot).reacciones_disponibles = [ReactionTypeCustomEmoji(custom_emoji_id="123")]
     contexto.user_data = {}
 
     await on_callback_reglas(
