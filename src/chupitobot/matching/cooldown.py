@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 
 from chupitobot.matching.matcher import CompiledRule
 
@@ -28,10 +28,6 @@ class CooldownTracker:
 
     def forget(self, rule_id: int) -> None:
         self._ultima.pop(rule_id, None)
-
-    def forget_many(self, rule_ids: Iterable[int]) -> None:
-        for rule_id in rule_ids:
-            self.forget(rule_id)
 
 
 def pick_reaction(

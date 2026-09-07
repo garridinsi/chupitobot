@@ -14,7 +14,7 @@ from chupitobot.matching.normalize import normalize_phrase, normalize_tokens
         ("una cerveza fría", ["una", "cerveza", "fria"]),
         ("no-alcohol", ["no", "alcohol"]),
         ("🍺 cerveza 🍺", ["cerveza"]),
-        ("cerve​za", ["cerveza"]),  # espacio de ancho cero en medio
+        ("cerve\u200bza", ["cerveza"]),  # espacio de ancho cero en medio
         ("", []),
         ("   ", []),
         ("2 cervezas", ["2", "cervezas"]),
