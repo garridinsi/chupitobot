@@ -57,9 +57,12 @@ async def cmd_config(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     idioma = resolve_language(quien.language_code)
 
     if not await svc.admins.is_admin(chat.id, quien.id):
-        await context.bot.send_message(
-            chat_id=chat.id, text=t("grupo.config_solo_admins", idioma)
-        )
+        # Silencio a propósito, sin excepción. /config no está en el menú `/` de los no
+        # admins, pero /help lo menciona y Telegram vuelve pulsable cualquier /comando de
+        # un mensaje: por eso lo tocan sin querer, en un grupo con gente real, todo el
+        # rato. Contestar aquí —aunque fuera para explicarlo— reproduce exactamente el
+        # ruido que se quiere evitar. El precio, ya aceptado: a quien lo degraden de admin
+        # no se le da ninguna pista de por qué /config dejó de responderle. No es un olvido.
         return
 
     await svc.rules.ensure_group(chat.id, chat.title or str(chat.id))

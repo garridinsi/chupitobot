@@ -73,8 +73,15 @@ async def test_config_vincula_al_admin_y_le_manda_el_enlace(
 async def test_config_rechaza_a_quien_no_es_admin(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:
+    """Quien no es admin toca /config y no pasa nada: ni se le vincula ni se le contesta.
+
+    Antes el bot respondía en el propio grupo "Solo la administración puede usar /config",
+    lo que era ruido constante porque /config no está en el menú de los no admins pero sí
+    se menciona en /help, y Telegram vuelve pulsable cualquier /comando de un mensaje.
+    """
     servicio, bot = servicios
     bot.status_miembro = "member"
     await cmd_config(hacer_update("/config"), cast(Any, contexto))
     async with servicio.counters.session_factory() as session:
         assert await session.get(GroupAdmin, (CHAT, 7)) is None
+    assert not bot.enviados

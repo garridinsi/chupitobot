@@ -21,6 +21,9 @@ Lo hecho no se borra: se mueve al historial.
 
 | 2026-09-07 | "Lo de privacy no hará falta" | hecho | El hueco del responsable del tratamiento en PRIVACY.md se cierra sin inventar datos: se explica que no hay instancia pública abierta y que responde quien despliegue cada instancia. |
 
+| 2026-09-07 | "que el mensaje de Only group admins can use /config no se muestre. Mucha gente le da al comando sin querer porque está en el chat" | hecho | Silencio total: quien no es admin toca /config y no pasa nada. Se borra la clave i18n que queda sin uso. |
+| 2026-09-07 | "que el help te responda por privado si eres admin. Y en público algo que todo el mundo pueda leer" | hecho | Dos textos: el público sin mencionar /config (mencionarlo lo vuelve pulsable y reproduce el problema anterior) y el de admin por privado, con /config. |
+
 ## Descartado
 
 | Fecha | Qué | Por qué |

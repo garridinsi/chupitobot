@@ -30,6 +30,9 @@ class BotFalso:
     error_al_reaccionar: Exception | None = None
     status_miembro: str = "administrator"
     nombre_miembro: str = "Quien Sea"
+    # Simula el Forbidden que Telegram devuelve al escribir por privado a alguien que nunca
+    # ha iniciado conversación con el bot. Solo afecta al envío dirigido a este chat_id.
+    error_al_enviar_a: dict[int, Exception] = field(default_factory=dict)
 
     async def set_message_reaction(
         self, chat_id: int, message_id: int, reaction: Any, **_: Any
@@ -40,6 +43,8 @@ class BotFalso:
         return True
 
     async def send_message(self, chat_id: int, text: str, **kwargs: Any) -> None:
+        if chat_id in self.error_al_enviar_a:
+            raise self.error_al_enviar_a[chat_id]
         self.enviados.append((chat_id, text))
         self.parse_modes.append(kwargs.get("parse_mode"))
 
@@ -87,13 +92,13 @@ def contexto(servicios: tuple[Services, BotFalso]) -> ContextoFalso:
 
 def hacer_update(
     texto: str, *, chat_id: int = CHAT, user_id: int = 7, es_bot: bool = False,
-    message_id: int = 55, como_pie_de_foto: bool = False,
+    message_id: int = 55, como_pie_de_foto: bool = False, chat_type: str = Chat.SUPERGROUP,
 ) -> Update:
     campos: dict[str, Any] = {"caption": texto} if como_pie_de_foto else {"text": texto}
     mensaje = Message(
         message_id=message_id,
         date=datetime.now(UTC),
-        chat=Chat(id=chat_id, type=Chat.SUPERGROUP, title="Los del chupito"),
+        chat=Chat(id=chat_id, type=chat_type, title="Los del chupito"),
         from_user=User(id=user_id, first_name="Quien Sea", is_bot=es_bot),
         **campos,
     )
