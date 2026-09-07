@@ -1,4 +1,10 @@
 {
+  "comando.start": "open the admin panel",
+  "comando.help": "what I can do",
+  "comando.privacy": "what I store and what I don't",
+  "comando.config": "set up this group's words",
+  "comando.marcador": "how many times each word came up",
+  "comando.olvidame": "delete my personal tally here",
   "start.bienvenida": "I'm ChupitoBot 🍾\n\nAdd me to a group, let an admin set words and emoji, and I'll react to messages containing them so everyone else can pile on.\n\nTo set up a group, type /config *inside the group* and I'll bring the panel here.\n\nI don't store your message contents. See /privacy.",
   "start.sin_grupos": "You're not running any group here yet.\n\nAdd me to a group where you're an admin and type /config there.",
   "help.texto": "*Commands*\n\nIn the group:\n/config — open the admin panel (admins only)\n/marcador — how many times each word has come up\n/olvidame — delete your personal tally in this group\n\nIn private:\n/start — admin panel\n/privacy — what I store and what I don't",

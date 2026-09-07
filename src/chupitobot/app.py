@@ -22,6 +22,7 @@ from telegram.ext import (
     filters,
 )
 
+from chupitobot.commands_menu import publicar_comandos
 from chupitobot.config import Settings
 from chupitobot.container import CLAVE, Services
 from chupitobot.db.session import create_engine, create_session_factory
@@ -115,6 +116,7 @@ async def _al_arrancar(application: Application) -> None:  # type: ignore[type-a
     servicios: Services = application.bot_data[CLAVE]
     await servicios.rules.preload()
     logger.info("Configuración de grupos cargada en memoria")
+    await publicar_comandos(application.bot)
 
 
 async def _al_parar(application: Application) -> None:  # type: ignore[type-arg]
