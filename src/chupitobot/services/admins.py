@@ -83,6 +83,14 @@ class AdminService:
             )
             await session.commit()
 
+    async def linked_admins(self, chat_id: int) -> list[int]:
+        """Admins vinculados de un grupo, para poder avisarles por privado."""
+        async with self._session_factory() as session:
+            filas = await session.scalars(
+                select(GroupAdmin.user_id).where(GroupAdmin.chat_id == chat_id)
+            )
+            return [int(u) for u in filas.all()]
+
     async def groups_for(self, user_id: int) -> list[Group]:
         """Grupos vinculados en los que la persona sigue siendo admin.
 
