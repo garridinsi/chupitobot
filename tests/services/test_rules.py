@@ -50,6 +50,11 @@ async def test_rechaza_una_frase_vacia(servicio: RuleService) -> None:
         await servicio.add_rule(CHAT, "   !!!   ", "🍾")
 
 
+async def test_rechaza_una_palabra_demasiado_larga(servicio: RuleService) -> None:
+    with pytest.raises(PhraseNotSingleWord):
+        await servicio.add_rule(CHAT, "a" * 65, "🍾")
+
+
 async def test_rechaza_un_emoji_no_permitido(servicio: RuleService) -> None:
     with pytest.raises(EmojiNotAllowed):
         await servicio.add_rule(CHAT, "cerveza", "🥃")

@@ -40,6 +40,17 @@ class TooManyRules(RuleError):
     pass
 
 
+def validar_frase(phrase: str) -> str:
+    """Valida y devuelve la forma normalizada. Única fuente de verdad de qué es una palabra
+    válida: la usa `add_rule` y también el panel para rechazar cuanto antes, en el paso de
+    escribir la palabra en vez de esperar al de elegir el emoji.
+    """
+    normalizada = normalize_phrase(phrase)
+    if not normalizada or " " in normalizada or len(normalizada) > MAX_LONGITUD_PALABRA:
+        raise PhraseNotSingleWord(phrase)
+    return normalizada
+
+
 @dataclass(frozen=True, slots=True)
 class GroupConfig:
     chat_id: int
@@ -161,11 +172,7 @@ class RuleService:
             return list(filas.all())
 
     async def add_rule(self, chat_id: int, phrase: str, emoji: str) -> Rule:
-        normalizada = normalize_phrase(phrase)
-        if not normalizada or " " in normalizada:
-            raise PhraseNotSingleWord(phrase)
-        if len(normalizada) > MAX_LONGITUD_PALABRA:
-            raise PhraseNotSingleWord(phrase)
+        normalizada = validar_frase(phrase)
         if not is_allowed(emoji):
             raise EmojiNotAllowed(emoji)
 

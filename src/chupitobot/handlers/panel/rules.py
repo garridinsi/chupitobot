@@ -32,13 +32,13 @@ from chupitobot.handlers.panel.menu import (
     mostrar_panel_grupo,
 )
 from chupitobot.i18n import resolve_language, t
-from chupitobot.matching.normalize import normalize_phrase
 from chupitobot.services.rules import (
     MAX_REGLAS_POR_GRUPO,
     DuplicatePhrase,
     EmojiNotAllowed,
     PhraseNotSingleWord,
     TooManyRules,
+    validar_frase,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,12 +47,25 @@ CB_EMOJI = "em:"
 CB_EMOJI_DE_REGLA = "sem:"
 
 
+def _entero(texto: str) -> int | None:
+    """`callback_data` puede venir manipulado. Ignorarlo en silencio, no reventar el handler."""
+    try:
+        return int(texto)
+    except ValueError:
+        return None
+
+
+def _emoji_por_indice(indice: int) -> str | None:
+    if 0 <= indice < len(ALLOWED_EMOJI):
+        return ALLOWED_EMOJI[indice]
+    return None
+
+
 async def on_callback_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     consulta = update.callback_query
     quien = update.effective_user
     if consulta is None or quien is None or consulta.data is None or context.user_data is None:
         return
-    consulta.set_bot(context.bot)
     with contextlib.suppress(TelegramError):
         await consulta.answer()
 
@@ -66,7 +79,9 @@ async def on_callback_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     if datos.startswith(CB_ANADIR):
-        chat_id = int(datos[len(CB_ANADIR):])
+        chat_id = _entero(datos[len(CB_ANADIR):])
+        if chat_id is None:
+            return
         if not await _puede(svc, chat_id, quien.id, context, idioma):
             return
         context.user_data["esperando"] = ("palabra", chat_id)
@@ -76,20 +91,36 @@ async def on_callback_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     if datos.startswith(CB_EMOJI):
-        await _crear_con_emoji(update, context, quien.id, idioma, int(datos[len(CB_EMOJI):]))
+        indice = _entero(datos[len(CB_EMOJI):])
+        if indice is None:
+            return
+        await _crear_con_emoji(context, quien.id, idioma, indice)
         return
 
     if datos.startswith(CB_EMOJI_DE_REGLA):
-        _, rule_id_texto, indice_texto = datos.split(":")
-        await _cambiar_emoji(context, quien.id, idioma, int(rule_id_texto), int(indice_texto))
+        partes = datos.split(":")
+        if len(partes) != 3:
+            return
+        rule_id = _entero(partes[1])
+        indice = _entero(partes[2])
+        if rule_id is None or indice is None:
+            return
+        await _cambiar_emoji(context, quien.id, idioma, rule_id, indice)
         return
 
     if datos.startswith(CB_EMOJI_REGLA):
-        rule_id = int(datos[len(CB_EMOJI_REGLA):])
+        rule_id = _entero(datos[len(CB_EMOJI_REGLA):])
+        if rule_id is None:
+            return
         chat_id = await svc.rules.chat_de(rule_id)
         if not await _puede(svc, chat_id, quien.id, context, idioma):
             return
         permitidos = await emojis_permitidos_en(context, chat_id)
+        if not permitidos:
+            await context.bot.send_message(
+                chat_id=quien.id, text=t("panel.emoji_no_permitido_en_el_grupo", idioma)
+            )
+            return
         reglas = await svc.rules.list_rules(chat_id)
         palabra = next((r.phrase for r in reglas if r.id == rule_id), str(rule_id))
         await context.bot.send_message(
@@ -103,7 +134,9 @@ async def on_callback_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     for prefijo, accion in ((CB_BORRAR, "borrar"), (CB_SUBIR, "subir"), (CB_BAJAR, "bajar")):
         if datos.startswith(prefijo):
-            rule_id = int(datos[len(prefijo):])
+            rule_id = _entero(datos[len(prefijo):])
+            if rule_id is None:
+                return
             chat_id = await svc.rules.chat_de(rule_id)
             if not await _puede(svc, chat_id, quien.id, context, idioma):
                 return
@@ -143,14 +176,22 @@ async def on_private_text(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     palabra = mensaje.text.strip()
     context.user_data.pop("esperando", None)
-    normalizada = normalize_phrase(palabra)
-    if not normalizada or " " in normalizada:
+    try:
+        validar_frase(palabra)
+    except PhraseNotSingleWord:
         await context.bot.send_message(
             chat_id=quien.id, text=t("panel.error_no_una_palabra", idioma)
         )
         return
-    context.user_data["emoji_pendiente"] = (chat_id, palabra)
+
     permitidos = await emojis_permitidos_en(context, chat_id)
+    if not permitidos:
+        await context.bot.send_message(
+            chat_id=quien.id, text=t("panel.emoji_no_permitido_en_el_grupo", idioma)
+        )
+        return
+
+    context.user_data["emoji_pendiente"] = (chat_id, palabra)
     await context.bot.send_message(
         chat_id=quien.id,
         text=t("panel.pide_emoji", idioma, palabra=palabra),
@@ -160,7 +201,7 @@ async def on_private_text(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def _crear_con_emoji(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, user_id: int, idioma: str, indice: int
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, idioma: str, indice: int
 ) -> None:
     if context.user_data is None:
         return
@@ -170,8 +211,14 @@ async def _crear_con_emoji(
     chat_id, palabra = pendiente
     svc = services(context)
     if not await _puede(svc, chat_id, user_id, context, idioma):
+        # Sin esto, alguien a quien se degrada a mitad del alta deja "emoji_pendiente" pegado
+        # en user_data hasta que cancele o empiece otra alta.
+        context.user_data.pop("emoji_pendiente", None)
         return
-    emoji = ALLOWED_EMOJI[indice]
+    emoji = _emoji_por_indice(indice)
+    if emoji is None:
+        logger.info("Índice de emoji fuera de rango: %s", indice)
+        return
     try:
         await svc.rules.add_rule(chat_id, palabra, emoji)
     except PhraseNotSingleWord:
@@ -212,7 +259,11 @@ async def _cambiar_emoji(
     chat_id = await svc.rules.chat_de(rule_id)
     if not await _puede(svc, chat_id, user_id, context, idioma):
         return
-    await svc.rules.set_emoji(rule_id, ALLOWED_EMOJI[indice])
+    emoji = _emoji_por_indice(indice)
+    if emoji is None:
+        logger.info("Índice de emoji fuera de rango: %s", indice)
+        return
+    await svc.rules.set_emoji(rule_id, emoji)
     await mostrar_panel_grupo(context, user_id, chat_id, idioma)
 
 

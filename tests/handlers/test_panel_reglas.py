@@ -27,8 +27,13 @@ class BotDePanel(BotFalso):
     construyen a mano en este módulo no llegan con un `Bot` real asociado).
     """
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # None = "todas las estándar". Lista vacía = el grupo desactivó las reacciones.
+        self.reacciones_disponibles: list[Any] | None = None
+
     async def get_chat(self, chat_id: int) -> Any:
-        return type("C", (), {"available_reactions": None})()
+        return type("C", (), {"available_reactions": self.reacciones_disponibles})()
 
     async def answer_callback_query(self, callback_query_id: str, **kwargs: Any) -> bool:
         return True
@@ -57,17 +62,22 @@ def contexto(servicios: tuple[Services, BotFalso]) -> ContextoFalso:
     return ContextoFalso(bot=bot, application=AplicacionFalsa(servicio))
 
 
-def update_callback(data: str) -> Update:
+def update_callback(data: str, bot: Any) -> Update:
+    """`bot` asocia el `Bot` (real en producción, falso aquí) al `CallbackQuery`.
+
+    En producción PTB lo hace solo al deserializar el `Update` que llega de la API; aquí lo
+    construimos a mano, así que `consulta.answer()` no tendría de dónde tirar sin esto. Es una
+    conveniencia de test, no algo que deba vivir en el handler.
+    """
     mensaje = Message(
         message_id=1, date=datetime.now(UTC),
         chat=Chat(id=7, type=Chat.PRIVATE), from_user=USUARIO, text="x",
     )
-    return Update(
-        update_id=1,
-        callback_query=CallbackQuery(
-            id="1", from_user=USUARIO, chat_instance="ci", data=data, message=mensaje
-        ),
+    consulta = CallbackQuery(
+        id="1", from_user=USUARIO, chat_instance="ci", data=data, message=mensaje
     )
+    consulta.set_bot(bot)
+    return Update(update_id=1, callback_query=consulta)
 
 
 def update_texto_privado(texto: str) -> Update:
@@ -85,14 +95,14 @@ async def test_anadir_una_palabra_de_principio_a_fin(
     await servicio.admins.link(CHAT, 7)
     contexto.user_data = {}
 
-    await on_callback_reglas(update_callback(f"add:{CHAT}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"add:{CHAT}", contexto.bot), cast(Any, contexto))
     assert contexto.user_data["esperando"] == ("palabra", CHAT)
 
     await on_private_text(update_texto_privado("Cerveza"), cast(Any, contexto))
     assert contexto.user_data["emoji_pendiente"] == (CHAT, "Cerveza")
 
     indice = ALLOWED_EMOJI.index("🍾")
-    await on_callback_reglas(update_callback(f"em:{indice}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"em:{indice}", contexto.bot), cast(Any, contexto))
 
     reglas = await servicio.rules.list_rules(CHAT)
     assert [(r.phrase, r.emoji) for r in reglas] == [("Cerveza", "🍾")]
@@ -118,7 +128,7 @@ async def test_una_palabra_duplicada_se_rechaza(
     await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
     contexto.user_data = {"emoji_pendiente": (CHAT, "CERVEZA")}
     indice = ALLOWED_EMOJI.index("🥴")
-    await on_callback_reglas(update_callback(f"em:{indice}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"em:{indice}", contexto.bot), cast(Any, contexto))
     assert len(await servicio.rules.list_rules(CHAT)) == 1
 
 
@@ -129,7 +139,7 @@ async def test_borrar_una_regla(
     await servicio.admins.link(CHAT, 7)
     regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
     contexto.user_data = {}
-    await on_callback_reglas(update_callback(f"del:{regla.id}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"del:{regla.id}", contexto.bot), cast(Any, contexto))
     assert await servicio.rules.list_rules(CHAT) == []
 
 
@@ -141,7 +151,7 @@ async def test_reordenar_una_regla(
     a = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
     b = await servicio.rules.add_rule(CHAT, "chupito", "🥴")
     contexto.user_data = {}
-    await on_callback_reglas(update_callback(f"up:{b.id}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"up:{b.id}", contexto.bot), cast(Any, contexto))
     assert [r.id for r in await servicio.rules.list_rules(CHAT)] == [b.id, a.id]
 
 
@@ -153,7 +163,7 @@ async def test_quien_ya_no_es_admin_no_puede_escribir(
     regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
     bot.status_miembro = "member"
     contexto.user_data = {}
-    await on_callback_reglas(update_callback(f"del:{regla.id}"), cast(Any, contexto))
+    await on_callback_reglas(update_callback(f"del:{regla.id}", contexto.bot), cast(Any, contexto))
     assert len(await servicio.rules.list_rules(CHAT)) == 1
 
 
@@ -165,3 +175,94 @@ async def test_texto_privado_sin_estado_no_hace_nada(
     antes = len(bot.enviados)
     await on_private_text(update_texto_privado("hola"), cast(Any, contexto))
     assert len(bot.enviados) == antes
+
+
+async def test_cambiar_el_emoji_de_una_regla_existente(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    contexto.user_data = {}
+
+    await on_callback_reglas(
+        update_callback(f"edem:{regla.id}", contexto.bot), cast(Any, contexto)
+    )
+    indice = ALLOWED_EMOJI.index("🥴")
+    await on_callback_reglas(
+        update_callback(f"sem:{regla.id}:{indice}", contexto.bot), cast(Any, contexto)
+    )
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("cerveza", "🥴")]
+
+
+async def test_quien_ya_no_es_admin_no_puede_cambiar_el_emoji(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    bot.status_miembro = "member"
+    contexto.user_data = {}
+
+    indice = ALLOWED_EMOJI.index("🥴")
+    await on_callback_reglas(
+        update_callback(f"sem:{regla.id}:{indice}", contexto.bot), cast(Any, contexto)
+    )
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("cerveza", "🍾")]
+
+
+async def test_cancelar_limpia_esperando_y_emoji_pendiente(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    contexto.user_data = {"esperando": ("palabra", CHAT), "emoji_pendiente": (CHAT, "cerveza")}
+    await on_callback_reglas(update_callback("cancel", contexto.bot), cast(Any, contexto))
+    assert "esperando" not in contexto.user_data
+    assert "emoji_pendiente" not in contexto.user_data
+
+
+async def test_un_grupo_con_las_reacciones_desactivadas_no_ofrece_teclado(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    cast(BotDePanel, bot).reacciones_disponibles = []
+    contexto.user_data = {"esperando": ("palabra", CHAT)}
+
+    await on_private_text(update_texto_privado("cerveza"), cast(Any, contexto))
+
+    assert "restring" in bot.enviados[-1][1].lower()
+    assert "emoji_pendiente" not in contexto.user_data
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_quien_deja_de_ser_admin_a_mitad_del_alta_no_deja_estado_pegado(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {"emoji_pendiente": (CHAT, "cerveza")}
+    bot.status_miembro = "member"
+
+    indice = ALLOWED_EMOJI.index("🍾")
+    await on_callback_reglas(update_callback(f"em:{indice}", contexto.bot), cast(Any, contexto))
+
+    assert "emoji_pendiente" not in contexto.user_data
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_una_palabra_demasiado_larga_se_rechaza_al_escribirla(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {"esperando": ("palabra", CHAT)}
+
+    await on_private_text(update_texto_privado("a" * 65), cast(Any, contexto))
+
+    assert "palabra" in bot.enviados[-1][1].lower()
+    assert "emoji_pendiente" not in contexto.user_data
+    assert await servicio.rules.list_rules(CHAT) == []
