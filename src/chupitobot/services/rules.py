@@ -252,6 +252,17 @@ class RuleService:
             await session.execute(delete(UserHit).where(UserHit.chat_id == chat_id))
             await session.commit()
 
+    async def mark_removed(self, chat_id: int) -> None:
+        """Arranca el periodo de gracia. La purga la hace services/retention.py."""
+        from datetime import UTC, datetime
+
+        async with self.session_factory() as session:
+            await session.execute(
+                update(Group).where(Group.chat_id == chat_id).values(removed_at=datetime.now(UTC))
+            )
+            await session.commit()
+        self.forget(chat_id)
+
     async def chat_de(self, rule_id: int) -> int:
         async with self.session_factory() as session:
             chat_id = await session.scalar(select(Rule.chat_id).where(Rule.id == rule_id))
