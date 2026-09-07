@@ -1,8 +1,16 @@
 import logging
+from types import SimpleNamespace
 
+import pytest
 from telegram import Chat, Message, Update, User
+from telegram.error import BadRequest
 
-from chupitobot.logging_safety import NoChatContentFilter
+from chupitobot.config import Settings
+from chupitobot.logging_safety import (
+    NoChatContentFilter,
+    configure_logging,
+    error_handler,
+)
 
 
 def _mensaje(texto: str) -> Message:
@@ -51,3 +59,38 @@ def test_rechaza_un_message_anidado_en_un_dict_de_args() -> None:
 def test_deja_pasar_un_registro_normal() -> None:
     filtro = NoChatContentFilter()
     assert filtro.filter(_registro("regla %s desactivada en el grupo %s", 12, -100)) is True
+
+
+async def test_una_excepcion_de_telegram_si_registra_su_mensaje(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Las excepciones de Telegram son seguras de registrar: fueron redactadas por la API."""
+    context = SimpleNamespace(error=BadRequest("Reaction is not allowed in the chat"))
+    with caplog.at_level(logging.ERROR):
+        await error_handler(None, context)
+    assert "Reaction is not allowed" in caplog.text
+
+
+async def test_una_excepcion_propia_no_registra_su_mensaje(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Las excepciones propias pueden llevar contenido de usuario; no se registra su mensaje."""
+    try:
+        raise ValueError("Contenido secreto SECRETO123 en la excepción")
+    except ValueError as e:
+        context = SimpleNamespace(error=e)
+        with caplog.at_level(logging.ERROR):
+            await error_handler(None, context)
+    assert "SECRETO123" not in caplog.text
+    assert "ValueError" in caplog.text
+
+
+def test_configure_logging_pone_el_filtro_en_todos_los_handlers_del_root() -> None:
+    """Todos los handlers del root logger llevan el filtro después de configure_logging."""
+    configure_logging(Settings(bot_token="x:y", _env_file=None))
+    root_handlers = logging.getLogger().handlers
+    for handler in root_handlers:
+        filters = handler.filters
+        assert any(isinstance(f, NoChatContentFilter) for f in filters), (
+            f"Handler {handler} no tiene NoChatContentFilter"
+        )
