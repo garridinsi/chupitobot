@@ -234,6 +234,26 @@ async def test_retry_after_no_desactiva_la_regla_ni_marca_cooldown(
     assert bot.reacciones == [(CHAT, 2, "🍾")]
 
 
+async def test_el_log_de_retry_after_se_distingue_de_otros_telegram_error(
+    servicios: tuple[Services, BotFalso],
+    contexto: ContextoFalso,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Tarea 21: con AIORateLimiter puesto (30/s global, 20/min por grupo) y 3 reintentos,
+    un RetryAfter que aun así llegue hasta aquí ya no es ruido de fondo: significa que ni el
+    espaciado ni los reintentos han bastado, es decir, un grupo excepcionalmente activo. El
+    aviso debe decirlo, no confundirse con el genérico de cualquier otro TelegramError."""
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    bot.error_al_reaccionar = RetryAfter(5)
+    with caplog.at_level(logging.WARNING):
+        await on_group_message(hacer_update("cerveza"), cast(Any, contexto))
+
+    mensaje = caplog.text
+    assert "RetryAfter" in mensaje
+    assert "límite de ritmo" in mensaje.lower()
+
+
 async def test_forbidden_no_desactiva_la_regla_ni_marca_cooldown(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:

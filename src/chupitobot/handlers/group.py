@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 from telegram import Update
-from telegram.error import BadRequest, TelegramError
+from telegram.error import BadRequest, RetryAfter, TelegramError
 from telegram.ext import ContextTypes
 
 from chupitobot.container import services
@@ -89,6 +89,19 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
     except BadRequest as error:
         await _reaccion_rechazada(context, config, elegida, error)
+        return
+    except RetryAfter as error:
+        # AIORateLimiter ya espacia las llamadas (30/s global, 20/min por grupo) y reintenta
+        # hasta 3 veces solo (ver app.py, MAX_REINTENTOS_LIMITADOR). Que un RetryAfter llegue
+        # hasta aquí de todos modos no es ruido: significa que ni el espaciado ni los
+        # reintentos han bastado, es decir, un grupo excepcionalmente activo. Se sigue
+        # descartando esta reacción concreta, pero el aviso debe ser interpretable como tal,
+        # no confundirse con el genérico de cualquier otro TelegramError.
+        logger.warning(
+            "Límite de ritmo de Telegram agotado pese al limitador y los reintentos "
+            "(chat_id=%s, rule_id=%s, retry_after=%s): %s",
+            chat_id, elegida.rule_id, error.retry_after, type(error).__name__,
+        )
         return
     except TelegramError as error:
         logger.warning(

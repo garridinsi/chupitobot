@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 license = "AGPL-3.0-or-later"
 dependencies = [
-    "python-telegram-bot[job-queue]==22.8",
+    "python-telegram-bot[job-queue,rate-limiter]==22.8",
     "sqlalchemy[asyncio]==2.0.52",
     "alembic==1.19.2",
     "aiosqlite==0.22.1",
@@ -35,8 +35,9 @@ testpaths = ["tests"]
 filterwarnings = [
     "error",
     # python-telegram-bot 22.2 avisa de que RetryAfter.retry_after pasará a ser timedelta en
-    # una versión mayor. Nuestro código nunca lee ese atributo; solo lo construye un test.
-    # Revisar al actualizar de PTB 22.
+    # una versión mayor. Desde la tarea 21, handlers/group.py sí lee ese atributo (solo para
+    # registrarlo en el log cuando el limitador y sus reintentos no han bastado). Revisar el
+    # formato del log al actualizar de PTB 22, cuando retry_after deje de ser un float.
     "ignore::telegram.warnings.PTBDeprecationWarning",
 ]
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from telegram.error import Conflict
 from telegram.ext import (
+    AIORateLimiter,
     Application,
     ApplicationBuilder,
     CallbackQueryHandler,
@@ -45,6 +46,19 @@ logger = logging.getLogger(__name__)
 LATIDO = Path("/tmp/chupitobot-heartbeat")  # efímero por diseño
 INTERVALO_LATIDO_S = 30
 
+# Límites de ritmo documentados por Telegram (https://core.telegram.org/bots/faq#my-bot-is-hitting-limits):
+# ~30 mensajes por segundo en total y 20 mensajes por minuto y grupo. No son una elección
+# nuestra, son los que impone la API; de ahí que sean también los valores por defecto de
+# AIORateLimiter. Se nombran aquí para que un test pueda comprobar que siguen puestos sin
+# repetir los números sueltos en la llamada a ApplicationBuilder.
+LIMITE_GLOBAL_MENSAJES = 30
+LIMITE_GLOBAL_PERIODO_S = 1
+LIMITE_GRUPO_MENSAJES = 20
+LIMITE_GRUPO_PERIODO_S = 60
+# Con el espaciado ya puesto, un RetryAfter que aun así llegue es un grupo excepcionalmente
+# activo, no ruido de fondo: vale la pena reintentar unas pocas veces antes de rendirse.
+MAX_REINTENTOS_LIMITADOR = 3
+
 
 def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[type-arg]
     engine = create_engine(settings.database_url)
@@ -53,6 +67,15 @@ def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[typ
     application = (
         ApplicationBuilder()
         .token(settings.bot_token)
+        .rate_limiter(
+            AIORateLimiter(
+                overall_max_rate=LIMITE_GLOBAL_MENSAJES,
+                overall_time_period=LIMITE_GLOBAL_PERIODO_S,
+                group_max_rate=LIMITE_GRUPO_MENSAJES,
+                group_time_period=LIMITE_GRUPO_PERIODO_S,
+                max_retries=MAX_REINTENTOS_LIMITADOR,
+            )
+        )
         .post_init(_al_arrancar)
         .post_shutdown(_al_parar)
         .build()

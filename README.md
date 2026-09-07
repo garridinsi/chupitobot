@@ -60,6 +60,16 @@ contenedor. Las migraciones de Alembic se aplican solas al arrancar.
 - **`/start`** en privado: lista los grupos donde eres admin y te lleva a su panel.
 - **`/privacy`** y **`/help`**: qué guarda el bot y cómo se usa, en tu idioma.
 
+### Reacciones encoladas, no perdidas
+
+Telegram limita cuántos mensajes puede enviar un bot (unos 30 por segundo en total y 20 por
+minuto y grupo). ChupitoBot encola y espacia sus reacciones para respetar ese límite en vez
+de chocar con él, así que en un grupo muy activo una reacción puede tardar unos segundos en
+aparecer en lugar de ser instantánea. Esto **no sustituye** al tiempo de espera entre
+reacciones que se ajusta desde `/config`: ese cooldown evita que la misma palabra reaccione
+sin parar aunque haya cuota de sobra, mientras que este espaciado evita chocar con el límite
+de la API de Telegram. Son dos mecanismos con propósitos distintos.
+
 ## Variables de entorno
 
 Solo `BOT_TOKEN` es obligatoria. El resto tiene un valor por defecto razonable

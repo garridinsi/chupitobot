@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from telegram.error import BadRequest, Conflict
+from telegram.ext import AIORateLimiter
 
 from chupitobot import app as app_module
 from chupitobot.app import construir_aplicacion
@@ -86,3 +87,24 @@ async def test_otro_error_no_borra_el_latido(
 
     assert latido.exists()
     handler_original.assert_awaited_once_with(None, contexto)
+
+
+def test_la_aplicacion_lleva_un_limitador_de_ritmo_de_telegram() -> None:
+    """Tarea 21: sin esto, un grupo muy activo choca con el 429 de Telegram y la reacción
+    se pierde en vez de encolarse. `AIORateLimiter` espacia las llamadas antes de que eso
+    ocurra; que alguien lo quite en una refactorización futura sin darse cuenta es justo lo
+    que este test está aquí para impedir."""
+    app = construir_aplicacion(Settings(bot_token="123:abc", _env_file=None))
+    assert isinstance(app.bot.rate_limiter, AIORateLimiter)
+
+
+def test_el_limitador_usa_los_limites_documentados_de_telegram_y_reintenta() -> None:
+    app = construir_aplicacion(Settings(bot_token="123:abc", _env_file=None))
+    limitador = app.bot.rate_limiter
+    assert isinstance(limitador, AIORateLimiter)
+    assert limitador._base_limiter is not None
+    assert limitador._base_limiter.max_rate == app_module.LIMITE_GLOBAL_MENSAJES
+    assert limitador._base_limiter.time_period == app_module.LIMITE_GLOBAL_PERIODO_S
+    assert limitador._group_max_rate == app_module.LIMITE_GRUPO_MENSAJES
+    assert limitador._group_time_period == app_module.LIMITE_GRUPO_PERIODO_S
+    assert limitador._max_retries == app_module.MAX_REINTENTOS_LIMITADOR == 3
