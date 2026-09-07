@@ -12,6 +12,13 @@ Lo hecho no se borra: se mueve al historial.
 
 | 2026-09-07 | "no se publican los comandos disponibles (que deberán ser según el rol de usuario)" | pendiente | Publicar la lista de comandos con `setMyCommands` y ámbitos de Telegram, distinta para chat privado, para miembros de grupo y para administradores de grupo. Localizada en es y en. Diseño presentado, esperando visto bueno. |
 
+| 2026-09-07 | "Se ha añadido el bot a un grupo grande. Considéralo productivo." | hecho | Desplegado en la VM de contenedores de un servidor propio (`/ruta/del/despliegue`), con los datos migrados sin pérdida: 2 grupos, 2 reglas, 2 admins, 2 filas de recuento. Verificado dentro del contenedor. |
+| 2026-09-07 | "no me pierdas datos por el camino" | hecho | Copia con la API de backup de SQLite (no copia de fichero, que con WAL activo puede corromper). Tres copias antes de migrar. Se verificó el contenido DESPUÉS de arrancar, no antes: el primer intento arrancó con base vacía por el prefijo de proyecto que Compose añade a los volúmenes, y se recuperó. |
+| 2026-09-07 | "podemos encolar las cosas y hacer un espaciado que haga que no salte el error" | en curso | `AIORateLimiter` de python-telegram-bot: encola y espacia respetando los límites reales de Telegram (30/s global, 20/min por grupo) y reintenta ante un 429. No sustituye al cooldown por regla: son dos mecanismos con propósitos distintos. |
+| 2026-09-07 | "Ve subiendo a GitHub y vamos trabajando ahí... ya esto es serio" | en curso | Repositorio público `garridinsi/chupitobot`. Mismas reglas que `otro proyecto`: trabajo directo sobre `main`, commits `tipo(ámbito): descripción` en español, roadmap versionado. |
+| 2026-09-07 | Cambiar el compose de producción para tirar de la imagen de GHCR | pendiente | Hoy construye desde el código fuente copiado al servidor. Al publicar el tag v0.1.0, el workflow sube la imagen multiarquitectura y se sustituye `build:` por `image:`. |
+| 2026-09-07 | Poner un cooldown en el grupo "Grupo de ejemplo" | pendiente | Está en 0. Con una palabra frecuente y un grupo activo conviene 30-60s. Lo hace el admin desde ⚙️ Ajustes. |
+
 ## Descartado
 
 | Fecha | Qué | Por qué |
