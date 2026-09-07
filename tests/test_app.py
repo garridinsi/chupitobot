@@ -1,5 +1,19 @@
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+from telegram.error import BadRequest, Conflict
+
+from chupitobot import app as app_module
 from chupitobot.app import construir_aplicacion
 from chupitobot.config import Settings
+
+
+class _ContextoFalso:
+    """Sustituto mínimo de ContextTypes.DEFAULT_TYPE: solo hace falta `.error`."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
 
 
 def test_se_registran_todos_los_handlers() -> None:
@@ -37,3 +51,38 @@ def test_los_servicios_estan_en_bot_data() -> None:
     from chupitobot.container import CLAVE, Services
 
     assert isinstance(app.bot_data[CLAVE], Services)
+
+
+async def test_un_conflict_de_getupdates_borra_el_latido(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un Conflict significa que esta instancia no puede recibir nada: el latido no puede
+    seguir diciendo que el bot está sano. Se usa tmp_path, no el fichero real de la máquina,
+    porque aquí hay una instancia de verdad corriendo."""
+    latido = tmp_path / "chupitobot-heartbeat"
+    latido.touch()
+    monkeypatch.setattr(app_module, "LATIDO", latido)
+    handler_original = AsyncMock()
+    monkeypatch.setattr(app_module, "error_handler", handler_original)
+
+    contexto = _ContextoFalso(Conflict("terminated by other getUpdates request"))
+    await app_module._error_handler(None, contexto)
+
+    assert not latido.exists()
+    handler_original.assert_awaited_once_with(None, contexto)
+
+
+async def test_otro_error_no_borra_el_latido(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    latido = tmp_path / "chupitobot-heartbeat"
+    latido.touch()
+    monkeypatch.setattr(app_module, "LATIDO", latido)
+    handler_original = AsyncMock()
+    monkeypatch.setattr(app_module, "error_handler", handler_original)
+
+    contexto = _ContextoFalso(BadRequest("algo salió mal"))
+    await app_module._error_handler(None, contexto)
+
+    assert latido.exists()
+    handler_original.assert_awaited_once_with(None, contexto)

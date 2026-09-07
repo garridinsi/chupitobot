@@ -10,6 +10,7 @@ import datetime as dt
 import logging
 from pathlib import Path
 
+from telegram.error import Conflict
 from telegram.ext import (
     Application,
     ApplicationBuilder,
@@ -99,7 +100,7 @@ def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[typ
         )
     )
 
-    application.add_error_handler(error_handler)
+    application.add_error_handler(_error_handler)
 
     cola = application.job_queue
     if cola is not None:
@@ -132,9 +133,32 @@ async def _latido(context: ContextTypes.DEFAULT_TYPE) -> None:
 
     Un healthcheck que solo comprueba que el proceso existe no vale nada: un bot colgado
     esperando a un socket muerto sigue teniendo el proceso vivo.
+
+    Lo que esto demuestra y lo que no: que `getMe` responda prueba que el bucle de eventos y
+    la red funcionan, no que las actualizaciones de Telegram estén llegando. El caso conocido
+    en el que el bot está vivo pero sordo — un `Conflict` de `getUpdates` porque otra
+    instancia usa el mismo token — se cubre aparte en `_error_handler`, que borra el latido en
+    cuanto lo ve. Otros modos de "vivo pero sordo" que no impliquen un `Conflict` podrían no
+    estar cubiertos por ninguno de los dos.
     """
     await context.bot.get_me()
     LATIDO.touch()
+
+
+async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Envuelve el `error_handler` de `logging_safety` para reaccionar a un `Conflict`.
+
+    Un `Conflict` de `getUpdates` significa que esta instancia no puede recibir
+    actualizaciones porque otra instancia con el mismo token ya las está consumiendo. Seguir
+    tocando el fichero de latido en ese estado escondería justo el fallo que el healthcheck
+    existe para detectar: el proceso vive, pero el bot está sordo. Por eso se borra aquí, sin
+    esperar al siguiente ciclo del job de latido, y solo entonces se delega en el
+    `error_handler` original para que siga registrando el fallo como ya hacía.
+    """
+    if isinstance(context.error, Conflict):
+        LATIDO.unlink(missing_ok=True)
+        logger.error("Conflicto de getUpdates: otra instancia está usando el mismo token")
+    await error_handler(update, context)
 
 
 async def _purgar(context: ContextTypes.DEFAULT_TYPE) -> None:
