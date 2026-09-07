@@ -7,22 +7,26 @@ Lo hecho no se borra: se mueve al historial.
 
 | Fecha | Petición (en sus palabras) | Estado | Notas / qué lo desbloquea |
 |---|---|---|---|
-| 2026-09-07 | Instancia pública operada por el autor, además del self-host | pendiente | `PRIVACY.md` ya está escrito (política + tabla técnica), pero le falta el contacto real del responsable del tratamiento (marcado con `<!-- ... -->` en el fichero, pendiente de que el autor lo rellene) y no hay ninguna instancia pública desplegada todavía. Implica también backups y responsabilidad operativa sobre datos de terceros. §8 del spec. |
+| 2026-09-07 | Instancia pública operada por el autor, además del self-host | parcial | `PRIVACY.md` completo y sin huecos. Desplegado en un servidor propio y sirviendo ya a un grupo de terceros ("Grupo de ejemplo"), así que la responsabilidad operativa sobre datos ajenos YA aplica: quedan pendientes los backups periódicos del volumen. No se ofrece como instancia abierta a cualquiera. |
 | 2026-09-07 | Seguimiento: clasificación de errores de reacción de Telegram | pendiente | El bot distingue "emoji prohibido aquí" de "mensaje saturado" por marcadores de texto, porque Telegram no publica códigos estables. Si aparece una redacción nueva de "emoji prohibido", la regla quedará activa y rota en silencio en vez de desactivarse. Vigilar los `logger.warning` de `_reaccion_rechazada` en producción y ampliar los marcadores. |
 
-| 2026-09-07 | "no se publican los comandos disponibles (que deberán ser según el rol de usuario)" | pendiente | Publicar la lista de comandos con `setMyCommands` y ámbitos de Telegram, distinta para chat privado, para miembros de grupo y para administradores de grupo. Localizada en es y en. Diseño presentado, esperando visto bueno. |
+| 2026-09-07 | "no se publican los comandos disponibles (que deberán ser según el rol de usuario)" | hecho | `setMyCommands` con tres ámbitos: privado, miembros de grupo y administradores. En es y en. Verificado contra la API: `/config` solo lo ven los admins. La lista de admins repite los comandos comunes porque los ámbitos de Telegram NO se acumulan. |
 
 | 2026-09-07 | "Se ha añadido el bot a un grupo grande. Considéralo productivo." | hecho | Desplegado en la VM de contenedores de un servidor propio (`/ruta/del/despliegue`), con los datos migrados sin pérdida: 2 grupos, 2 reglas, 2 admins, 2 filas de recuento. Verificado dentro del contenedor. |
 | 2026-09-07 | "no me pierdas datos por el camino" | hecho | Copia con la API de backup de SQLite (no copia de fichero, que con WAL activo puede corromper). Tres copias antes de migrar. Se verificó el contenido DESPUÉS de arrancar, no antes: el primer intento arrancó con base vacía por el prefijo de proyecto que Compose añade a los volúmenes, y se recuperó. |
 | 2026-09-07 | "podemos encolar las cosas y hacer un espaciado que haga que no salte el error" | hecho | `AIORateLimiter` de python-telegram-bot: encola y espacia respetando los límites reales de Telegram (30/s global, 20/min por grupo) y reintenta ante un 429. No sustituye al cooldown por regla: son dos mecanismos con propósitos distintos. |
 | 2026-09-07 | "Ve subiendo a GitHub y vamos trabajando ahí... ya esto es serio" | hecho | Repositorio público `garridinsi/chupitobot`. Mismas reglas que `otro proyecto`: trabajo directo sobre `main`, commits `tipo(ámbito): descripción` en español, roadmap versionado. |
 | 2026-09-07 | Cambiar el compose de producción para tirar de la imagen de GHCR | hecho | Hoy construye desde el código fuente copiado al servidor. Al publicar el tag v0.1.0, el workflow sube la imagen multiarquitectura y se sustituye `build:` por `image:`. |
-| 2026-09-07 | Poner un cooldown en el grupo "Grupo de ejemplo" | pendiente | Está en 0. Con una palabra frecuente y un grupo activo conviene 30-60s. Lo hace el admin desde ⚙️ Ajustes. |
+| 2026-09-07 | Poner un cooldown en el grupo "Grupo de ejemplo" | hecho | Lo puso su creador (la administración del grupo) a 30s desde el panel, sin instrucciones — primera validación del panel con un admin ajeno al proyecto. Bajado después a 0 a petición del dueño, ya con el limitador de ritmo cubriendo los 429. |
 
 | 2026-09-07 | "Lo de privacy no hará falta" | hecho | El hueco del responsable del tratamiento en PRIVACY.md se cierra sin inventar datos: se explica que no hay instancia pública abierta y que responde quien despliegue cada instancia. |
 
 | 2026-09-07 | "que el mensaje de Only group admins can use /config no se muestre. Mucha gente le da al comando sin querer porque está en el chat" | hecho | Silencio total: quien no es admin toca /config y no pasa nada. Se borra la clave i18n que queda sin uso. |
 | 2026-09-07 | "que el help te responda por privado si eres admin. Y en público algo que todo el mundo pueda leer" | hecho | Dos textos: el público sin mencionar /config (mencionarlo lo vuelve pulsable y reproduce el problema anterior) y el de admin por privado, con /config. |
+
+| 2026-09-07 | "Lo del cooldown, que sea por usuario. Así se evita spam" | hecho | Cambiar la clave del cooldown de `rule_id` a `(rule_id, user_id)`: una persona repitiendo se frena, pero cinco personas distintas diciendo la palabra reaccionan las cinco. Diseño presentado, esperando visto bueno. |
+
+| 2026-09-07 | Respaldos del volumen de producción | hecho | ChupitoBot entra en `/ruta/de/respaldos/run-backup.sh`, descubierto por `DATABASE_URL` y no por una lista a mano. Volcado con `iterdump()` en solo lectura (copiar el .db con WAL activo puede corromperlo). De paso: el validador acepta un mínimo de líneas propio, porque exigía 50 y rechazaba una base pequeña pero válida. 8 bases volcadas y validadas. |
 
 ## Descartado
 

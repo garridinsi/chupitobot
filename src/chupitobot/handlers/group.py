@@ -79,7 +79,7 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         user_id=autor.id if config.ranking_enabled else None,
     )
 
-    elegida = pick_reaction(coincidencias, svc.cooldowns)
+    elegida = pick_reaction(coincidencias, svc.cooldowns, autor.id)
     if elegida is None:
         return
 
@@ -110,7 +110,7 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         return
 
-    svc.cooldowns.mark(elegida)
+    svc.cooldowns.mark(elegida, autor.id)
 
 
 async def _reaccion_rechazada(

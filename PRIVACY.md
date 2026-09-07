@@ -19,12 +19,23 @@ con ese texto: nada, salvo compararlo en memoria y descartarlo.
 | `chat_id` | Saber a qué grupo aplica cada regla | No |
 | Título del grupo | Que el admin distinga sus grupos en el panel | No |
 | `user_id` de administradores | Enseñarle a cada admin solo sus grupos, sin escanear todo el sistema | Sí, mínimo |
-| Palabra, emoji, orden, tiempo de espera (cooldown) | Es la configuración que el admin escribió | No |
+| Palabra, emoji, orden, tiempo de espera (cooldown) configurado | Es la configuración que el admin escribió | No |
 | `hit_count` (contador por palabra) | El marcador agregado, `/marcador` | No |
 | `user_hits` (contador por persona) | Ranking por persona, solo si el grupo lo activó | Sí |
 
 Estas son las cuatro tablas del sistema (`src/chupitobot/db/models.py`): `groups`,
 `group_admins`, `rules` y `user_hits`. No hay una quinta tabla de eventos.
+
+## Qué vive solo en memoria, nunca en disco
+
+Además de esas cuatro tablas hay un único estado que no pasa por la base de datos: el
+control de cooldown (`src/chupitobot/matching/cooldown.py`), que evita que una misma
+persona reciba reacciones sin parar por repetir la misma palabra. Guarda pares
+`(id de la regla, user_id de quien escribió)` con una marca de tiempo de cuándo vuelve a
+estar disponible esa combinación. Es efímero a propósito: vive en un diccionario en memoria
+del proceso, nunca se escribe en la base de datos ni en ningún fichero, y desaparece por
+completo al reiniciar el bot. No contiene nada del texto de los mensajes, solo el `user_id`
+y el `id` de la regla que coincidió.
 
 ## Qué NO se guarda
 

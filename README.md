@@ -66,9 +66,13 @@ Telegram limita cuántos mensajes puede enviar un bot (unos 30 por segundo en to
 minuto y grupo). ChupitoBot encola y espacia sus reacciones para respetar ese límite en vez
 de chocar con él, así que en un grupo muy activo una reacción puede tardar unos segundos en
 aparecer en lugar de ser instantánea. Esto **no sustituye** al tiempo de espera entre
-reacciones que se ajusta desde `/config`: ese cooldown evita que la misma palabra reaccione
-sin parar aunque haya cuota de sobra, mientras que este espaciado evita chocar con el límite
-de la API de Telegram. Son dos mecanismos con propósitos distintos.
+reacciones que se ajusta desde `/config`: ese cooldown es **por persona**, no por grupo — si
+alguien repite la misma palabra varias veces seguidas, deja de reaccionarle hasta que pase el
+tiempo fijado, pero eso no afecta a nadie más: si cinco personas distintas dicen la misma
+palabra dentro de ese tiempo, las cinco reciben su reacción. Es una decisión de producto
+(que una persona no llene el grupo de reacciones repitiendo una palabra, sin silenciar a un
+grupo animado), mientras que el espaciado de arriba es puramente técnico: evita chocar con el
+límite de la API de Telegram. Son dos mecanismos con propósitos distintos.
 
 ## Variables de entorno
 

@@ -114,6 +114,23 @@ async def test_el_cooldown_impide_la_segunda_reaccion_pero_no_el_recuento(
     assert await servicio.counters.top_rules(CHAT) == [("cerveza", "🍾", 2)]
 
 
+async def test_el_cooldown_es_por_persona_dos_usuarios_distintos_reaccionan_los_dos(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """El cooldown frena a una persona repitiendo la palabra, no a un grupo animado: cinco
+    personas distintas diciéndola deben reaccionar las cinco, no solo la primera."""
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.rules.set_cooldown(CHAT, 600)
+    await on_group_message(
+        hacer_update("cerveza", message_id=1, user_id=7), cast(Any, contexto)
+    )
+    await on_group_message(
+        hacer_update("cerveza", message_id=2, user_id=8), cast(Any, contexto)
+    )
+    assert bot.reacciones == [(CHAT, 1, "🍾"), (CHAT, 2, "🍾")]
+
+
 async def test_sin_ranking_no_se_guarda_quien_lo_dijo(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:
