@@ -84,6 +84,7 @@ Estas restricciones no son detalles de implementación: dictan el producto.
 | D12 | Verificación de administrador en vivo antes de cada escritura | Fiarse de una lista guardada es cómo un ex-admin sigue mandando en el grupo tres meses después. |
 | D13 | Los cooldowns viven solo en memoria | No son datos que merezcan disco. Reiniciar el bot los resetea; es irrelevante. |
 | D14 | AGPL-3.0 | Impide que alguien coja el código, le quite el filtro de logs y lo ofrezca como servicio cerrado. Coherente con una promesa de privacidad auditable. |
+| D15 | Los pies de foto y vídeo cuentan igual que el texto | Quien manda una foto con el pie "esto pide cerveza" espera la reacción. Es un filtro más, no una arquitectura más. Las ediciones se siguen ignorando (D9). |
 
 ## 5. Arquitectura
 
@@ -284,7 +285,7 @@ terceros. Requisitos añadidos:
 
 | Situación | Respuesta |
 |---|---|
-| 429 (rate limit) | Backoff con `RetryAfter` de PTB |
+| 429 (rate limit) | Se descarta esa reacción y se registra. python-telegram-bot **no** reintenta solo: lanza `RetryAfter` y ya. Reintentar una reacción tarde no aporta nada y agrava el límite. |
 | Emoji rechazado por el grupo (`available_reactions`) | Desactivar la regla, anotar `disabled_reason` y **avisar al admin por privado con el motivo**. Sin este aviso el admin solo ve un bot mudo. |
 | Mensaje borrado o sin permisos | Ignorar en silencio |
 | Bot expulsado del grupo | Marcar `removed_at`, vaciar cachés |
