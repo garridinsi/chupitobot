@@ -1,0 +1,167 @@
+from datetime import UTC, datetime
+from typing import Any, cast
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from telegram import CallbackQuery, Chat, Message, Update, User
+
+from chupitobot.config import Settings
+from chupitobot.container import Services
+from chupitobot.emoji import ALLOWED_EMOJI
+from chupitobot.handlers.panel.rules import on_callback_reglas, on_private_text
+from chupitobot.matching.cooldown import CooldownTracker
+from chupitobot.services.admins import AdminService
+from chupitobot.services.counters import CounterService
+from chupitobot.services.rules import RuleService
+
+from .conftest import CHAT, AplicacionFalsa, BotFalso, ContextoFalso
+
+USUARIO = User(id=7, first_name="Quien Sea", is_bot=False, language_code="es")
+
+
+class BotDePanel(BotFalso):
+    """Amplía el bot falso compartido sin tocarlo: otro agente lo está editando.
+
+    Añade lo que este flujo necesita y el bot falso común no ofrece: `get_chat` (para
+    `emojis_permitidos_en`) y `answer_callback_query` (porque los `CallbackQuery` que se
+    construyen a mano en este módulo no llegan con un `Bot` real asociado).
+    """
+
+    async def get_chat(self, chat_id: int) -> Any:
+        return type("C", (), {"available_reactions": None})()
+
+    async def answer_callback_query(self, callback_query_id: str, **kwargs: Any) -> bool:
+        return True
+
+
+@pytest.fixture
+async def servicios(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> tuple[Services, BotFalso]:
+    bot = BotDePanel()
+    reglas = RuleService(session_factory)
+    await reglas.ensure_group(CHAT, "Los del chupito")
+    servicios = Services(
+        settings=Settings(bot_token="x:y", _env_file=None),
+        rules=reglas,
+        counters=CounterService(session_factory),
+        admins=AdminService(session_factory, bot),  # type: ignore[arg-type]
+        cooldowns=CooldownTracker(),
+    )
+    return servicios, bot
+
+
+@pytest.fixture
+def contexto(servicios: tuple[Services, BotFalso]) -> ContextoFalso:
+    servicio, bot = servicios
+    return ContextoFalso(bot=bot, application=AplicacionFalsa(servicio))
+
+
+def update_callback(data: str) -> Update:
+    mensaje = Message(
+        message_id=1, date=datetime.now(UTC),
+        chat=Chat(id=7, type=Chat.PRIVATE), from_user=USUARIO, text="x",
+    )
+    return Update(
+        update_id=1,
+        callback_query=CallbackQuery(
+            id="1", from_user=USUARIO, chat_instance="ci", data=data, message=mensaje
+        ),
+    )
+
+
+def update_texto_privado(texto: str) -> Update:
+    mensaje = Message(
+        message_id=1, date=datetime.now(UTC),
+        chat=Chat(id=7, type=Chat.PRIVATE), from_user=USUARIO, text=texto,
+    )
+    return Update(update_id=1, message=mensaje)
+
+
+async def test_anadir_una_palabra_de_principio_a_fin(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {}
+
+    await on_callback_reglas(update_callback(f"add:{CHAT}"), cast(Any, contexto))
+    assert contexto.user_data["esperando"] == ("palabra", CHAT)
+
+    await on_private_text(update_texto_privado("Cerveza"), cast(Any, contexto))
+    assert contexto.user_data["emoji_pendiente"] == (CHAT, "Cerveza")
+
+    indice = ALLOWED_EMOJI.index("🍾")
+    await on_callback_reglas(update_callback(f"em:{indice}"), cast(Any, contexto))
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("Cerveza", "🍾")]
+    assert "esperando" not in contexto.user_data
+
+
+async def test_una_frase_de_varias_palabras_se_rechaza_con_un_mensaje_util(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {"esperando": ("palabra", CHAT)}
+    await on_private_text(update_texto_privado("me voy a la cama"), cast(Any, contexto))
+    assert "palabra" in bot.enviados[-1][1].lower()
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_una_palabra_duplicada_se_rechaza(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    contexto.user_data = {"emoji_pendiente": (CHAT, "CERVEZA")}
+    indice = ALLOWED_EMOJI.index("🥴")
+    await on_callback_reglas(update_callback(f"em:{indice}"), cast(Any, contexto))
+    assert len(await servicio.rules.list_rules(CHAT)) == 1
+
+
+async def test_borrar_una_regla(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    contexto.user_data = {}
+    await on_callback_reglas(update_callback(f"del:{regla.id}"), cast(Any, contexto))
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_reordenar_una_regla(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    a = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    b = await servicio.rules.add_rule(CHAT, "chupito", "🥴")
+    contexto.user_data = {}
+    await on_callback_reglas(update_callback(f"up:{b.id}"), cast(Any, contexto))
+    assert [r.id for r in await servicio.rules.list_rules(CHAT)] == [b.id, a.id]
+
+
+async def test_quien_ya_no_es_admin_no_puede_escribir(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    bot.status_miembro = "member"
+    contexto.user_data = {}
+    await on_callback_reglas(update_callback(f"del:{regla.id}"), cast(Any, contexto))
+    assert len(await servicio.rules.list_rules(CHAT)) == 1
+
+
+async def test_texto_privado_sin_estado_no_hace_nada(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    _, bot = servicios
+    contexto.user_data = {}
+    antes = len(bot.enviados)
+    await on_private_text(update_texto_privado("hola"), cast(Any, contexto))
+    assert len(bot.enviados) == antes
