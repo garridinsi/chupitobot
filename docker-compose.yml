@@ -1,0 +1,10 @@
+services:
+  chupitobot:
+    image: ghcr.io/garridinsi/chupitobot:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - chupito-data:/data
+
+volumes:
+  chupito-data:
