@@ -88,9 +88,9 @@ de retención.
 
 ## Instancia pública
 
-<!-- Rellenar aquí: nombre y forma de contacto (email, usuario de Telegram, etc.) de quien
-     opera la instancia pública de ChupitoBot, a efectos de responsable del tratamiento de
-     datos de los grupos que usan esa instancia. -->
+Este proyecto no ofrece una instancia pública abierta a cualquiera. Si te encuentras un
+ChupitoBot funcionando en un grupo, lo opera quien lo haya desplegado, y es a esa persona a
+quien corresponde cualquier pregunta sobre los datos de ese grupo.
 
 Quien opere una instancia pública de este bot es responsable del tratamiento de los datos
 de terceros descritos arriba: administración de la base de datos, backups, y atención a
