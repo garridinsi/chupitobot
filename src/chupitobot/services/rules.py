@@ -47,6 +47,7 @@ class GroupConfig:
     ranking_enabled: bool
     default_cooldown_s: int
     index: RuleIndex
+    title: str
 
 
 class RuleService:
@@ -100,6 +101,7 @@ class RuleService:
                 ranking_enabled=grupo.ranking_enabled,
                 default_cooldown_s=grupo.default_cooldown_s,
                 index=RuleIndex(compiladas),
+                title=grupo.title,
             )
         self._cache[chat_id] = config
         return config

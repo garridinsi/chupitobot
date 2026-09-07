@@ -27,10 +27,13 @@ async def test_el_texto_del_mensaje_no_llega_a_ningun_log(
             hacer_update(f"{SECRETO} quiero una cerveza"), cast(Any, contexto)
         )
 
-    assert SECRETO not in caplog.text
+    # La ruta caliente normaliza el texto a minúsculas antes de compararlo. Si algún día un
+    # logger o una tabla guardara el texto ya normalizado, aparecería "secreto123" y una
+    # comparación sensible a mayúsculas lo dejaría pasar: justo el caso más probable.
+    assert SECRETO not in caplog.text.upper()
     for registro in caplog.records:
-        assert SECRETO not in str(registro.msg)
-        assert SECRETO not in repr(registro.args)
+        assert SECRETO not in str(registro.msg).upper()
+        assert SECRETO not in repr(registro.args).upper()
 
 
 async def test_tampoco_llega_cuando_el_handler_revienta(
@@ -49,7 +52,8 @@ async def test_tampoco_llega_cuando_el_handler_revienta(
             hacer_update(f"{SECRETO} quiero una cerveza"), cast(Any, contexto)
         )
 
-    assert SECRETO not in caplog.text
+    # Ver comentario en el primer test: comparación insensible a mayúsculas a propósito.
+    assert SECRETO not in caplog.text.upper()
 
 
 async def test_el_texto_no_acaba_en_la_base_de_datos(
@@ -72,4 +76,8 @@ async def test_el_texto_no_acaba_en_la_base_de_datos(
     async with servicio.counters.session_factory() as session:
         for tabla in Base.metadata.sorted_tables:
             filas = (await session.execute(select(tabla))).all()
-            assert SECRETO not in repr(filas), f"el secreto apareció en la tabla {tabla.name}"
+            # Insensible a mayúsculas: el pipeline normaliza a minúsculas, así que comparar
+            # sensible a mayúsculas dejaría pasar justo el caso más probable.
+            assert SECRETO not in repr(filas).upper(), (
+                f"el secreto apareció en la tabla {tabla.name}"
+            )

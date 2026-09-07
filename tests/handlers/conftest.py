@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from telegram import Chat, Message, Update, User
 
 from chupitobot.config import Settings
-from chupitobot.container import Services
+from chupitobot.container import CLAVE, Services
 from chupitobot.matching.cooldown import CooldownTracker
 from chupitobot.services.admins import AdminService
 from chupitobot.services.counters import CounterService
@@ -47,7 +47,7 @@ class BotFalso:
 
 class AplicacionFalsa:
     def __init__(self, servicios: Services) -> None:
-        self.bot_data: dict[str, Any] = {"services": servicios}
+        self.bot_data: dict[str, Any] = {CLAVE: servicios}
 
 
 @dataclass

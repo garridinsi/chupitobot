@@ -51,6 +51,6 @@
   "grupo.config_solo_admins": "Solo la administración del grupo puede usar /config.",
   "grupo.config_enlace": "Te abro el panel por privado 👇",
   "grupo.config_boton": "Configurar {titulo}",
-  "aviso.regla_desactivada": "He desactivado la palabra `{palabra}` en *{titulo}*: {motivo}\n\nElige otro emoji desde el panel para volver a activarla.",
+  "aviso.regla_desactivada": "He desactivado la palabra {palabra} en {titulo}: {motivo}\n\nElige otro emoji desde el panel para volver a activarla.",
   "privacidad.texto": "*Qué guardo*\n\n• El identificador y el título de los grupos donde estoy.\n• Quién es administrador de cada uno, para enseñarle su panel.\n• Las palabras, los emojis y el orden que configura la administración.\n• Un número por palabra: cuántas veces ha salido.\n• Solo si el grupo lo activa: cuántas veces la ha dicho cada persona.\n\n*Qué NO guardo*\n\n• El texto de vuestros mensajes. Lo leo en memoria, lo comparo y lo tiro.\n• Quién dijo qué, ni cuándo.\n• Nada en los registros: hay un filtro que lo impide y un test que lo demuestra.\n\n*Cuánto tiempo*\n\nSi me echáis del grupo, borro todo lo suyo a los {dias} días.\n\nCódigo fuente: {repo}"
 }

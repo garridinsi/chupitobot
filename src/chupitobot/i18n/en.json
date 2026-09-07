@@ -51,6 +51,6 @@
   "grupo.config_solo_admins": "Only group admins can use /config.",
   "grupo.config_enlace": "Opening the panel in private 👇",
   "grupo.config_boton": "Configure {titulo}",
-  "aviso.regla_desactivada": "I disabled the word `{palabra}` in *{titulo}*: {motivo}\n\nPick another emoji from the panel to turn it back on.",
+  "aviso.regla_desactivada": "I disabled the word {palabra} in {titulo}: {motivo}\n\nPick another emoji from the panel to turn it back on.",
   "privacidad.texto": "*What I store*\n\n• The id and title of the groups I'm in.\n• Who administers each one, so I can show them their panel.\n• The words, emoji and ordering the admins configure.\n• One number per word: how many times it has come up.\n• Only if the group turns it on: how many times each person said it.\n\n*What I do NOT store*\n\n• The text of your messages. I read it in memory, match it and throw it away.\n• Who said what, or when.\n• Nothing in the logs: a filter prevents it and a test proves it.\n\n*For how long*\n\nIf you remove me from the group, I delete everything about it after {dias} days.\n\nSource code: {repo}"
 }

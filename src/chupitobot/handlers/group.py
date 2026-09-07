@@ -13,8 +13,7 @@ from telegram import Update
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 
-from chupitobot.container import Services, services
-from chupitobot.db.models import Group
+from chupitobot.container import services
 from chupitobot.i18n import t
 from chupitobot.matching.cooldown import pick_reaction
 from chupitobot.matching.matcher import CompiledRule
@@ -25,9 +24,36 @@ logger = logging.getLogger(__name__)
 
 MOTIVO_EMOJI_RECHAZADO = "emoji_no_permitido_en_el_grupo"
 
+# Marcadores de que Telegram ha rechazado el emoji en sí: esto sí es motivo para desactivar
+# la regla para siempre y avisar al admin.
+_MOTIVOS_DE_EMOJI_PROHIBIDO = (
+    "reaction_invalid",
+    "reaction is not allowed",
+    "not allowed in the chat",
+)
+# Marcadores de que el rechazo no tiene nada que ver con el emoji elegido, sino con el
+# propio mensaje (p. ej. ya acumula el máximo de reacciones distintas entre los miembros,
+# que es justo lo que pasa cuando el bot está funcionando bien). Se comprueban primero y
+# ganan a los de arriba porque "REACTIONS_TOO_MANY" contiene la subcadena "reaction".
+_NO_ES_CULPA_DE_LA_REGLA = ("too_many", "too many")
+
+
+def _emoji_rechazado_por_el_grupo(error: BadRequest) -> bool:
+    """Distingue «este emoji está prohibido aquí» de «este mensaje ya no admite más».
+
+    La diferencia importa porque lo primero desactiva la regla para siempre y lo segundo es
+    transitorio y ocurre precisamente cuando el bot está funcionando bien: un mensaje muy
+    coreado agota el cupo de reacciones distintas de Telegram entre todos los miembros, no
+    solo las del bot.
+    """
+    mensaje = str(error).lower()
+    if any(marca in mensaje for marca in _NO_ES_CULPA_DE_LA_REGLA):
+        return False
+    return any(marca in mensaje for marca in _MOTIVOS_DE_EMOJI_PROHIBIDO)
+
 
 async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    mensaje = update.effective_message
+    mensaje = update.message
     if mensaje is None:
         return
     texto = mensaje.text or mensaje.caption
@@ -80,16 +106,11 @@ async def _reaccion_rechazada(
     regla: CompiledRule,
     error: BadRequest,
 ) -> None:
-    """Distingue 'este emoji no vale aquí' de cualquier otro fallo pasajero.
-
-    Se mira el texto del error en lugar de un código porque Telegram no publica códigos
-    estables para esto. El mensaje de error de la API no contiene texto de chats, así que
-    registrarlo es seguro.
-    """
-    if "reaction" not in str(error).lower():
+    """Desactiva la regla solo si el rechazo es por el emoji en sí, nunca por el mensaje."""
+    if not _emoji_rechazado_por_el_grupo(error):
         logger.warning(
             "Fallo al reaccionar (chat_id=%s, rule_id=%s): %s",
-            config.chat_id, regla.rule_id, error,
+            config.chat_id, regla.rule_id, type(error).__name__,
         )
         return
 
@@ -102,22 +123,23 @@ async def _reaccion_rechazada(
 
     reglas = await svc.rules.list_rules(config.chat_id)
     palabra = next((r.phrase for r in reglas if r.id == regla.rule_id), "?")
-    grupo_titulo = await _titulo(svc, config.chat_id)
     aviso = t(
         "aviso.regla_desactivada",
         config.language,
         palabra=palabra,
-        titulo=grupo_titulo,
+        titulo=config.title,
         motivo=t("panel.emoji_no_permitido_en_el_grupo", config.language),
     )
     for user_id in await svc.admins.linked_admins(config.chat_id):
         try:
-            await context.bot.send_message(chat_id=user_id, text=aviso, parse_mode="Markdown")
-        except TelegramError:
-            logger.info("No se pudo avisar al admin %s", user_id)
-
-
-async def _titulo(svc: Services, chat_id: int) -> str:
-    async with svc.rules.session_factory() as session:
-        grupo = await session.get(Group, chat_id)
-        return grupo.title if grupo is not None else str(chat_id)
+            # Texto plano a propósito: `palabra` la escribe el admin y `titulo` es el título
+            # del grupo en Telegram, que nadie controla. Cualquiera de los dos puede llevar
+            # un `_`, un `*` o un `[` sin cerrar; con parse_mode="Markdown" eso convierte el
+            # aviso en un "Can't parse entities" que este mismo except se traga en silencio,
+            # y el admin nunca se entera de que su regla se desactivó.
+            await context.bot.send_message(chat_id=user_id, text=aviso)
+        except TelegramError as error:
+            logger.info(
+                "No se pudo avisar al admin (chat_id=%s, user_id=%s): %s",
+                config.chat_id, user_id, type(error).__name__,
+            )

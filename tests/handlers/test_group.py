@@ -1,9 +1,12 @@
 from typing import Any, cast
+from unittest.mock import Mock
 
-from telegram.error import BadRequest
+import pytest
+from telegram.error import BadRequest, Forbidden, RetryAfter
 
 from chupitobot.container import Services
 from chupitobot.handlers.group import on_group_message
+from chupitobot.matching.matcher import RuleIndex
 
 from .conftest import CHAT, BotFalso, ContextoFalso, hacer_update
 
@@ -55,12 +58,23 @@ async def test_ignora_los_mensajes_de_otros_bots(
     assert bot.reacciones == []
 
 
-async def test_un_grupo_sin_configurar_no_cuesta_nada(
-    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+async def test_un_grupo_sin_configurar_no_llega_a_normalizar_ni_a_comparar(
+    servicios: tuple[Services, BotFalso],
+    contexto: ContextoFalso,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """No basta con no reaccionar: debe cortar antes de tocar el texto en absoluto."""
     _, bot = servicios
+    normaliza = Mock()
+    casa = Mock()
+    monkeypatch.setattr("chupitobot.handlers.group.normalize_tokens", normaliza)
+    monkeypatch.setattr(RuleIndex, "match", casa)
+
     await on_group_message(hacer_update("cerveza", chat_id=-42), cast(Any, contexto))
+
     assert bot.reacciones == []
+    normaliza.assert_not_called()
+    casa.assert_not_called()
 
 
 async def test_solo_reacciona_una_vez_aunque_casen_dos_reglas(
@@ -77,14 +91,13 @@ async def test_cuenta_las_dos_reglas_aunque_solo_reaccione_una(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:
     servicio, _ = servicios
-    a = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
-    b = await servicio.rules.add_rule(CHAT, "chupito", "🥴")
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.rules.add_rule(CHAT, "chupito", "🥴")
     await on_group_message(hacer_update("cerveza y chupito"), cast(Any, contexto))
     await servicio.counters.flush()
     assert sorted(await servicio.counters.top_rules(CHAT)) == sorted(
         [("cerveza", "🍾", 1), ("chupito", "🥴", 1)]
     )
-    assert {a.id, b.id}
 
 
 async def test_el_cooldown_impide_la_segunda_reaccion_pero_no_el_recuento(
@@ -125,7 +138,7 @@ async def test_un_emoji_rechazado_por_el_grupo_desactiva_la_regla_y_avisa_al_adm
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:
     servicio, bot = servicios
-    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
     await servicio.admins.link(CHAT, 7)
     bot.error_al_reaccionar = BadRequest("Reaction is not allowed in the chat")
     await on_group_message(hacer_update("cerveza"), cast(Any, contexto))
@@ -137,7 +150,6 @@ async def test_un_emoji_rechazado_por_el_grupo_desactiva_la_regla_y_avisa_al_adm
     assert reglas[0].enabled is False
     assert reglas[0].disabled_reason == "emoji_no_permitido_en_el_grupo"
     assert [destino for destino, _ in bot.enviados] == [7]
-    assert regla.id
 
 
 async def test_otros_errores_de_telegram_no_desactivan_la_regla(
@@ -150,3 +162,87 @@ async def test_otros_errores_de_telegram_no_desactivan_la_regla(
     reglas = await servicio.rules.list_rules(CHAT)
     assert reglas[0].enabled is True
     assert bot.enviados == []
+
+
+async def test_demasiadas_reacciones_en_el_mensaje_no_desactiva_la_regla(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """REACTIONS_TOO_MANY contiene la subcadena "reaction", pero significa justo lo
+    contrario a "este emoji no vale aquí": el mensaje se ha hecho tan popular que ha agotado
+    el cupo de reacciones distintas entre todos los miembros. Eso no es culpa de la regla."""
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.admins.link(CHAT, 7)
+    bot.error_al_reaccionar = BadRequest("Bad Request: REACTIONS_TOO_MANY")
+    await on_group_message(hacer_update("cerveza"), cast(Any, contexto))
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert reglas[0].enabled is True
+    assert bot.enviados == []
+
+
+async def test_reaction_invalid_desactiva_la_regla_y_avisa_al_admin(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.admins.link(CHAT, 7)
+    bot.error_al_reaccionar = BadRequest("Bad Request: REACTION_INVALID")
+    await on_group_message(hacer_update("cerveza"), cast(Any, contexto))
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert reglas[0].enabled is False
+    assert reglas[0].disabled_reason == "emoji_no_permitido_en_el_grupo"
+    assert [destino for destino, _ in bot.enviados] == [7]
+
+
+async def test_retry_after_no_desactiva_la_regla_ni_marca_cooldown(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """El 429 es transitorio: no debe desactivar la regla, avisar a nadie, ni marcar el
+    cooldown (marcarlo silenciaría la regla en el siguiente mensaje sin motivo)."""
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.rules.set_cooldown(CHAT, 60)
+    bot.error_al_reaccionar = RetryAfter(5)
+    await on_group_message(hacer_update("cerveza", message_id=1), cast(Any, contexto))
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert reglas[0].enabled is True
+    assert bot.enviados == []
+    assert bot.reacciones == []
+
+    bot.error_al_reaccionar = None
+    await on_group_message(hacer_update("cerveza", message_id=2), cast(Any, contexto))
+    assert bot.reacciones == [(CHAT, 2, "🍾")]
+
+
+async def test_forbidden_no_desactiva_la_regla_ni_marca_cooldown(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await servicio.rules.set_cooldown(CHAT, 60)
+    bot.error_al_reaccionar = Forbidden("bot was blocked")
+    await on_group_message(hacer_update("cerveza", message_id=1), cast(Any, contexto))
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert reglas[0].enabled is True
+    assert bot.enviados == []
+    assert bot.reacciones == []
+
+    bot.error_al_reaccionar = None
+    await on_group_message(hacer_update("cerveza", message_id=2), cast(Any, contexto))
+    assert bot.reacciones == [(CHAT, 2, "🍾")]
+
+
+async def test_linked_admins_excluye_a_quien_dejo_de_ser_admin(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """Cubre el arreglo de AdminService.linked_admins: sin el filtro por is_admin, a
+    alguien degradado le seguiría llegando el título del grupo y las frases de sus reglas."""
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    assert await servicio.admins.linked_admins(CHAT) == [7]
+
+    bot.status_miembro = "member"
+    servicio.admins.invalidate_user(7)  # simula que ha pasado el minuto de caché
+    assert await servicio.admins.linked_admins(CHAT) == []

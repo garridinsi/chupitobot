@@ -84,12 +84,23 @@ class AdminService:
             await session.commit()
 
     async def linked_admins(self, chat_id: int) -> list[int]:
-        """Admins vinculados de un grupo, para poder avisarles por privado."""
+        """Admins vinculados de un grupo que siguen siéndolo, para avisarles por privado.
+
+        Filtra por `is_admin(fresh=False)`, igual que `groups_for`: es una notificación, no
+        una escritura, así que una caché de hasta un minuto es aceptable. Sin este filtro, a
+        alguien a quien se degradó le seguirían llegando el título del grupo y las frases de
+        sus reglas.
+        """
         async with self._session_factory() as session:
             filas = await session.scalars(
                 select(GroupAdmin.user_id).where(GroupAdmin.chat_id == chat_id)
             )
-            return [int(u) for u in filas.all()]
+            user_ids = [int(u) for u in filas.all()]
+        vigentes = []
+        for user_id in user_ids:
+            if await self.is_admin(chat_id, user_id, fresh=False):
+                vigentes.append(user_id)
+        return vigentes
 
     async def groups_for(self, user_id: int) -> list[Group]:
         """Grupos vinculados en los que la persona sigue siendo admin.
