@@ -108,9 +108,13 @@ async def _reaccion_rechazada(
 ) -> None:
     """Desactiva la regla solo si el rechazo es por el emoji en sí, nunca por el mensaje."""
     if not _emoji_rechazado_por_el_grupo(error):
+        # El texto lo redacta Telegram y nunca lleva contenido de chat, igual que en
+        # `logging_safety.error_handler`: sin él, un marcador nuevo es imposible de detectar
+        # a partir de lo que se registra hoy (ROADMAP: "vigilar los logger.warning en
+        # producción y ampliar los marcadores"; revisión final §5).
         logger.warning(
-            "Fallo al reaccionar (chat_id=%s, rule_id=%s): %s",
-            config.chat_id, regla.rule_id, type(error).__name__,
+            "Fallo al reaccionar (chat_id=%s, rule_id=%s): %s: %s",
+            config.chat_id, regla.rule_id, type(error).__name__, error,
         )
         return
 

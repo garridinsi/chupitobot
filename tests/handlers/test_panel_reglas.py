@@ -112,6 +112,27 @@ async def test_anadir_una_palabra_de_principio_a_fin(
     assert "esperando" not in contexto.user_data
 
 
+async def test_una_palabra_con_acento_grave_llega_escapada_al_pedir_emoji(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """Regresión de la revisión final, hallazgo §2: la palabra viaja entre acentos graves en
+    el mensaje, lo que protege de `_` y `*` pero no de un acento grave suelto dentro de la
+    propia palabra, que cerraba el bloque de código antes de tiempo.
+    """
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {"esperando": ("palabra", CHAT)}
+    # Un acento grave al final sobrevive a `validar_frase`: normaliza a "cerveza" (una sola
+    # palabra, sin espacio), pero el texto crudo que se guarda y se muestra conserva el
+    # acento grave.
+    await on_private_text(update_texto_privado("cerveza`"), cast(Any, contexto))
+    assert contexto.user_data["emoji_pendiente"] == (CHAT, "cerveza`")
+    bot = cast(BotFalso, contexto.bot)
+    texto = bot.enviados[-1][1]
+    assert "cerveza\\`" in texto
+    assert bot.parse_modes[-1] == "Markdown"
+
+
 async def test_una_frase_de_varias_palabras_se_rechaza_con_un_mensaje_util(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:

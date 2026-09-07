@@ -26,6 +26,7 @@ class BotConTeclados(BotFalso):
 
     async def send_message(self, chat_id: int, text: str, **kwargs: Any) -> None:
         self.enviados.append((chat_id, text))
+        self.parse_modes.append(kwargs.get("parse_mode"))
         self.teclados.append(kwargs.get("reply_markup"))
 
     async def get_chat(self, chat_id: int) -> Any:
@@ -115,6 +116,23 @@ async def test_start_con_enlace_profundo_rechaza_a_quien_no_es_admin(
     contexto.args = [f"g{CHAT}"]
     await cmd_start(update_privado(f"/start g{CHAT}"), cast(Any, contexto))
     assert await servicio.admins.linked_admins(CHAT) == []
+
+
+async def test_el_titulo_del_panel_con_guion_bajo_llega_escapado(
+    servicios: tuple[Services, BotFalso], contexto: ContextoConEstado
+) -> None:
+    """Regresión de la revisión final, hallazgo §2: un `_` sin escapar en el título del grupo
+    convertía el envío del panel en "Can't parse entities", dejando el grupo inconfigurable
+    (sin el panel no hay botón de Ajustes ni de Borrar).
+    """
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    await servicio.rules.ensure_group(CHAT, "Cerveceros_2026")
+    contexto.user_data = {}
+    contexto.args = [f"g{CHAT}"]
+    await cmd_start(update_privado(f"/start g{CHAT}"), cast(Any, contexto))
+    assert "Cerveceros\\_2026" in bot.enviados[-1][1]
+    assert bot.parse_modes[-1] == "Markdown"
 
 
 async def test_el_panel_muestra_las_reglas_con_su_contador(

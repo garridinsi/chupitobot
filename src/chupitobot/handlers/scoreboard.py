@@ -12,6 +12,7 @@ from telegram import Update
 from telegram.constants import ChatType
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from chupitobot.container import services
 from chupitobot.i18n import t
@@ -52,10 +53,13 @@ async def cmd_marcador(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if personas:
             lineas.append(t("grupo.marcador_personas", idioma))
             for posicion, (user_id, total) in enumerate(personas, start=1):
+                # El nombre de pantalla lo elige cada miembro, nadie lo controla: sin
+                # escapar, un `_` suelto rompe /marcador para todo el grupo (revisión
+                # final, hallazgo §2).
+                nombre = escape_markdown(await _nombre(context, chat.id, user_id))
                 lineas.append(
                     t("grupo.marcador_persona_linea", idioma,
-                      posicion=posicion, nombre=await _nombre(context, chat.id, user_id),
-                      cuenta=total)
+                      posicion=posicion, nombre=nombre, cuenta=total)
                 )
 
     await context.bot.send_message(

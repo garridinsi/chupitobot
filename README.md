@@ -73,7 +73,7 @@ Solo `BOT_TOKEN` es obligatoria. El resto tiene un valor por defecto razonable
 | `WEBHOOK_URL` | `""` | Obligatoria si `MODE=webhook`. |
 | `WEBHOOK_LISTEN` | `0.0.0.0` | Dirección de escucha en modo webhook. |
 | `WEBHOOK_PORT` | `8080` | Puerto de escucha en modo webhook. |
-| `WEBHOOK_SECRET_TOKEN` | `""` | Token secreto de Telegram para validar el webhook. |
+| `WEBHOOK_SECRET_TOKEN` | `""` | **Obligatoria si `MODE=webhook`.** Token secreto de Telegram para validar el webhook. |
 | `LOG_LEVEL` | `INFO` | Nivel de log del proceso. |
 | `RETENTION_DAYS` | `30` | Días de gracia antes de borrar los datos de un grupo del que se expulsó al bot. |
 | `COUNTER_FLUSH_INTERVAL_S` | `10` | Cada cuánto se vuelcan a base de datos los contadores acumulados en memoria. |
@@ -81,6 +81,12 @@ Solo `BOT_TOKEN` es obligatoria. El resto tiene un valor por defecto razonable
 
 Con `polling` (el modo por defecto) no hace falta dominio ni TLS: sirve para self-hosting
 detrás de cualquier NAT.
+
+Si usas `MODE=webhook`, pon siempre `WEBHOOK_SECRET_TOKEN`: sin él, Telegram no comprueba
+quién llama a la URL del webhook, y quien la descubra puede inyectar updates falsos a nombre
+de Telegram (hacer que el bot escriba en chats arbitrarios, borrar recuentos de cualquiera
+vía `/olvidame`, etc.). El bot arranca igualmente sin el secreto, pero avisa con un
+`logger.warning` en cuanto arranca en modo webhook sin él.
 
 ## Privacidad
 

@@ -22,6 +22,11 @@ class BotFalso:
 
     reacciones: list[tuple[int, int, str]] = field(default_factory=list)
     enviados: list[tuple[int, str]] = field(default_factory=list)
+    # Alineada por índice con `enviados`: qué `parse_mode` llevó cada envío. Antes de esto
+    # ningún test podía cazar la clase entera de fallo de la revisión final §2 (un `_` en un
+    # título o nombre rompiendo `parse_mode="Markdown"`), porque los dobles de bot se tragaban
+    # `parse_mode` dentro de `**kwargs`.
+    parse_modes: list[str | None] = field(default_factory=list)
     error_al_reaccionar: Exception | None = None
     status_miembro: str = "administrator"
     nombre_miembro: str = "Quien Sea"
@@ -34,8 +39,9 @@ class BotFalso:
         self.reacciones.append((chat_id, message_id, str(reaction)))
         return True
 
-    async def send_message(self, chat_id: int, text: str, **_: Any) -> None:
+    async def send_message(self, chat_id: int, text: str, **kwargs: Any) -> None:
         self.enviados.append((chat_id, text))
+        self.parse_modes.append(kwargs.get("parse_mode"))
 
     async def get_chat_member(self, chat_id: int, user_id: int) -> Any:
         usuario = type("U", (), {"full_name": self.nombre_miembro})()

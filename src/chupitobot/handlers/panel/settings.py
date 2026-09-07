@@ -8,6 +8,7 @@ import logging
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from chupitobot.container import services
 from chupitobot.handlers.panel.menu import CB_AJUSTES, CB_GRUPO
@@ -19,6 +20,10 @@ CB_COOLDOWN = "cd:"
 CB_IDIOMA = "lang:"
 CB_RANKING = "rank:"
 CB_BORRADO = "wipe:"
+
+# Valores especiales de CB_RANKING/CB_BORRADO que piden confirmación en vez de actuar.
+# No son datos de negocio, así que no comparten espacio con "0"/"1"/"si"/"no".
+_CONFIRMAR = "confirmar"
 
 COOLDOWNS_OFRECIDOS = (0, 30, 60, 300)
 
@@ -59,8 +64,17 @@ async def on_callback_ajustes(update: Update, context: ContextTypes.DEFAULT_TYPE
     elif prefijo == CB_IDIOMA:
         await svc.rules.set_language(chat_id, valor)
     elif prefijo == CB_RANKING:
+        if valor == _CONFIRMAR:
+            # Activar el ranking es la única recogida de dato personal opcional del sistema:
+            # pasa primero por una pantalla de consentimiento. Desactivarlo no la necesita,
+            # así que ese camino ("0") sigue siendo directo.
+            await _mostrar_confirmar_ranking(context, quien.id, chat_id, idioma)
+            return
         await _cambiar_ranking(context, chat_id, valor == "1")
     elif prefijo == CB_BORRADO:
+        if valor == _CONFIRMAR:
+            await _mostrar_confirmar_borrado(context, quien.id, chat_id, idioma)
+            return
         if valor != "si":
             await _mostrar_ajustes(context, quien.id, chat_id, idioma)
             return
@@ -75,6 +89,11 @@ async def _cambiar_ranking(
     context: ContextTypes.DEFAULT_TYPE, chat_id: int, activado: bool
 ) -> None:
     svc = services(context)
+    if not activado:
+        # Antes del borrado, no después: si no, lo que se registró en los últimos segundos
+        # sigue en memoria y el siguiente volcado reinserta filas de un grupo cuyo ranking
+        # se acaba de apagar. Ver revisión final, hallazgo crítico §1.
+        svc.counters.descartar_de_grupo(chat_id)
     await svc.rules.set_ranking(chat_id, activado)
     config = svc.rules.get(chat_id)
     idioma_grupo = config.language if config is not None else "es"
@@ -117,12 +136,15 @@ async def _mostrar_ajustes(
     clave_ranking = (
         "ajustes.ranking_estado_on" if config.ranking_enabled else "ajustes.ranking_estado_off"
     )
+    # Apagar es directo ("0"); encender pasa por la pantalla de consentimiento porque es la
+    # única recogida de dato personal opcional del sistema.
+    valor_ranking = "0" if config.ranking_enabled else _CONFIRMAR
     filas.append([InlineKeyboardButton(
         t(clave_ranking, idioma),
-        callback_data=f"{CB_RANKING}{chat_id}:{0 if config.ranking_enabled else 1}",
+        callback_data=f"{CB_RANKING}{chat_id}:{valor_ranking}",
     )])
     filas.append([InlineKeyboardButton(
-        t("ajustes.borrar_datos", idioma), callback_data=f"{CB_BORRADO}{chat_id}:si"
+        t("ajustes.borrar_datos", idioma), callback_data=f"{CB_BORRADO}{chat_id}:{_CONFIRMAR}"
     )])
     filas.append([InlineKeyboardButton(
         t("panel.boton_volver", idioma), callback_data=f"{CB_GRUPO}{chat_id}"
@@ -130,9 +152,52 @@ async def _mostrar_ajustes(
 
     await context.bot.send_message(
         chat_id=user_id,
-        text=t("ajustes.titulo", idioma, titulo=titulo),
+        # Mismo motivo que en panel/menu.py: el título del grupo no lo controla nadie del
+        # bot, y sin escapar rompe el envío entero (revisión final, hallazgo §2).
+        text=t("ajustes.titulo", idioma, titulo=escape_markdown(titulo)),
         reply_markup=InlineKeyboardMarkup(filas),
         parse_mode="Markdown",
+    )
+
+
+async def _mostrar_confirmar_borrado(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, chat_id: int, idioma: str
+) -> None:
+    """Pantalla intermedia: sin ella, un solo toque borraba reglas, contadores y ranking sin
+    vuelta atrás (revisión final, hallazgo §3).
+    """
+    teclado = InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            t("ajustes.boton_si", idioma), callback_data=f"{CB_BORRADO}{chat_id}:si"
+        ),
+        InlineKeyboardButton(
+            t("ajustes.boton_no", idioma), callback_data=f"{CB_BORRADO}{chat_id}:no"
+        ),
+    ]])
+    await context.bot.send_message(
+        chat_id=user_id, text=t("ajustes.borrar_confirma", idioma), reply_markup=teclado
+    )
+
+
+async def _mostrar_confirmar_ranking(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, chat_id: int, idioma: str
+) -> None:
+    """Pantalla de consentimiento antes de activar el ranking por persona: es la única
+    recogida de dato personal opcional del sistema (revisión final, hallazgo §3).
+
+    El botón "No" vuelve a ajustes por `CB_AJUSTES`, no por `CB_RANKING:...:0`: el ranking
+    nunca llegó a activarse, así que no hay nada que desactivar ni que anunciar en el grupo.
+    """
+    teclado = InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            t("ajustes.boton_si", idioma), callback_data=f"{CB_RANKING}{chat_id}:1"
+        ),
+        InlineKeyboardButton(
+            t("ajustes.boton_no", idioma), callback_data=f"{CB_AJUSTES}{chat_id}"
+        ),
+    ]])
+    await context.bot.send_message(
+        chat_id=user_id, text=t("ajustes.ranking_aviso_activar", idioma), reply_markup=teclado
     )
 
 

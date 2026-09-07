@@ -56,6 +56,12 @@ async def cmd_olvidame(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     idioma = resolve_language(quien.language_code)
     svc = services(context)
 
+    # Antes del borrado, no después: /olvidame se suele pedir justo tras verse en
+    # /marcador, que es exactamente cuando el acumulador en memoria todavía tiene la
+    # cuenta de los últimos segundos. Sin esto, el siguiente volcado la resucita.
+    # Ver revisión final, hallazgo crítico §1.
+    svc.counters.descartar_de_persona(chat.id, quien.id)
+
     async with svc.counters.session_factory() as session:
         tenia = await session.scalar(
             select(UserHit.user_id)

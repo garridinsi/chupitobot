@@ -10,6 +10,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from chupitobot.container import services
 from chupitobot.i18n import resolve_language, t
@@ -119,7 +120,10 @@ async def mostrar_panel_grupo(
 
     await context.bot.send_message(
         chat_id=user_id,
-        text=t("panel.grupo_titulo", idioma, titulo=titulo, reglas=cuerpo),
+        # El título del grupo lo pone quien sea en Telegram, nadie lo controla: un `_`, un
+        # `*` o un `[` sin cerrar convierte el envío en "Can't parse entities" y deja el
+        # panel entero inconfigurable (revisión final, hallazgo §2).
+        text=t("panel.grupo_titulo", idioma, titulo=escape_markdown(titulo), reglas=cuerpo),
         reply_markup=InlineKeyboardMarkup(filas),
         parse_mode="Markdown",
     )

@@ -40,6 +40,29 @@ class CounterService:
             if user_id is not None:
                 self._por_persona[(chat_id, user_id, rule_id)] += 1
 
+    def descartar_de_grupo(self, chat_id: int) -> None:
+        """Tira, sin volcar, lo pendiente en memoria de todas las personas de este grupo.
+
+        Debe llamarse ANTES de un borrado en la base de datos (p. ej. apagar el ranking).
+        Sin esto, un `record()` de los últimos segundos sobrevive en `_por_persona` y el
+        siguiente `flush` (hasta `COUNTER_FLUSH_INTERVAL_S` después) reinserta filas de
+        `user_hits` que el borrado acababa de eliminar.
+        """
+        for clave in [k for k in self._por_persona if k[0] == chat_id]:
+            del self._por_persona[clave]
+
+    def descartar_de_persona(self, chat_id: int, user_id: int) -> None:
+        """Igual que `descartar_de_grupo`, pero solo para una persona (p. ej. /olvidame).
+
+        Debe llamarse ANTES del `delete` en la base de datos, por el mismo motivo: si no,
+        decir la palabra justo antes de pedir /olvidame deja la fila viva en memoria y el
+        siguiente volcado la resucita.
+        """
+        for clave in [
+            k for k in self._por_persona if k[0] == chat_id and k[1] == user_id
+        ]:
+            del self._por_persona[clave]
+
     async def flush(self) -> None:
         if not self._por_regla and not self._por_persona:
             return

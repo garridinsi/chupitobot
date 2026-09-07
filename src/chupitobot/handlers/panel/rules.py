@@ -15,6 +15,7 @@ import logging
 from telegram import Update
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from chupitobot.container import Services, services
 from chupitobot.emoji import ALLOWED_EMOJI
@@ -125,10 +126,14 @@ async def on_callback_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE)
         palabra = next((r.phrase for r in reglas if r.id == rule_id), str(rule_id))
         await context.bot.send_message(
             chat_id=quien.id,
-            text=t("panel.pide_emoji", idioma, palabra=palabra),
+            text=t("panel.pide_emoji", idioma, palabra=escape_markdown(palabra)),
             reply_markup=construir_teclado_emoji(
                 permitidos, f"{CB_EMOJI_DE_REGLA}{rule_id}:", idioma
             ),
+            # Unifica con el otro sitio que manda esta misma cadena (on_private_text): antes
+            # esta rama la mandaba en texto plano y la otra con Markdown, inconsistencia
+            # señalada en la revisión final, hallazgo §2.
+            parse_mode="Markdown",
         )
         return
 
@@ -196,7 +201,7 @@ async def on_private_text(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         context.user_data["emoji_pendiente"] = (chat_id, palabra)
         await context.bot.send_message(
             chat_id=quien.id,
-            text=t("panel.pide_emoji", idioma, palabra=palabra),
+            text=t("panel.pide_emoji", idioma, palabra=escape_markdown(palabra)),
             reply_markup=construir_teclado_emoji(permitidos, CB_EMOJI, idioma),
             parse_mode="Markdown",
         )
@@ -236,7 +241,8 @@ async def _crear_con_emoji(
             return
         except DuplicatePhrase:
             await context.bot.send_message(
-                chat_id=user_id, text=t("panel.error_duplicada", idioma, palabra=palabra),
+                chat_id=user_id,
+                text=t("panel.error_duplicada", idioma, palabra=escape_markdown(palabra)),
                 parse_mode="Markdown",
             )
             return
@@ -252,7 +258,7 @@ async def _crear_con_emoji(
 
         await context.bot.send_message(
             chat_id=user_id,
-            text=t("panel.regla_creada", idioma, palabra=palabra, emoji=emoji),
+            text=t("panel.regla_creada", idioma, palabra=escape_markdown(palabra), emoji=emoji),
             parse_mode="Markdown",
         )
         await mostrar_panel_grupo(context, user_id, chat_id, idioma)

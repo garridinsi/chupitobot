@@ -1,3 +1,4 @@
+import logging
 from typing import Any, cast
 from unittest.mock import Mock
 
@@ -162,6 +163,24 @@ async def test_otros_errores_de_telegram_no_desactivan_la_regla(
     reglas = await servicio.rules.list_rules(CHAT)
     assert reglas[0].enabled is True
     assert bot.enviados == []
+
+
+async def test_un_marcador_desconocido_registra_el_texto_del_error(
+    servicios: tuple[Services, BotFalso],
+    contexto: ContextoFalso,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Regresión de la revisión final, hallazgo §5: antes solo se registraba el tipo de la
+    excepción, así que un marcador nuevo de Telegram era invisible en el log y el ROADMAP no
+    se podía cumplir ("vigilar los logger.warning en producción y ampliar los marcadores").
+    El texto lo redacta Telegram (es un `BadRequest`), no contenido de chat.
+    """
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    bot.error_al_reaccionar = BadRequest("Message to react not found")
+    with caplog.at_level(logging.WARNING):
+        await on_group_message(hacer_update("cerveza"), cast(Any, contexto))
+    assert "Message to react not found" in caplog.text
 
 
 async def test_demasiadas_reacciones_en_el_mensaje_no_desactiva_la_regla(
