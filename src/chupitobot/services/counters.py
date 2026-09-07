@@ -1,0 +1,94 @@
+"""Contadores agregados.
+
+`record` es síncrono y solo toca memoria: la ruta caliente no espera a la base de datos para
+contar. `flush` lo vuelca en lote. Si el proceso muere entre dos volcados se pierden unos
+segundos de cuenta; para un contador de chupitos eso es irrelevante, y a cambio la
+granularidad temporal que llega al disco es nula.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from collections.abc import Sequence
+
+from sqlalchemy import desc, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from chupitobot.db.models import Rule, UserHit
+
+logger = logging.getLogger(__name__)
+
+
+class CounterService:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self.session_factory = session_factory
+        self._por_regla: Counter[int] = Counter()
+        self._por_persona: Counter[tuple[int, int, int]] = Counter()
+
+    @property
+    def pending(self) -> int:
+        return len(self._por_regla) + len(self._por_persona)
+
+    def record(
+        self, chat_id: int, rule_ids: Sequence[int], user_id: int | None = None
+    ) -> None:
+        """Anota una aparición de cada regla. `user_id` solo si el grupo tiene ranking."""
+        for rule_id in rule_ids:
+            self._por_regla[rule_id] += 1
+            if user_id is not None:
+                self._por_persona[(chat_id, user_id, rule_id)] += 1
+
+    async def flush(self) -> None:
+        if not self._por_regla and not self._por_persona:
+            return
+        por_regla, self._por_regla = self._por_regla, Counter()
+        por_persona, self._por_persona = self._por_persona, Counter()
+
+        async with self.session_factory() as session:
+            for rule_id, cuantas in por_regla.items():
+                await session.execute(
+                    update(Rule)
+                    .where(Rule.id == rule_id)
+                    .values(hit_count=Rule.hit_count + cuantas)
+                )
+            for (chat_id, user_id, rule_id), cuantas in por_persona.items():
+                # Si la regla se borró entre el record y el flush, la clave foránea rechaza
+                # la fila; se descarta en silencio porque el dato ya no tiene dueño.
+                existe = await session.scalar(select(Rule.id).where(Rule.id == rule_id))
+                if existe is None:
+                    continue
+                sentencia = sqlite_insert(UserHit).values(
+                    chat_id=chat_id, user_id=user_id, rule_id=rule_id, count=cuantas
+                )
+                await session.execute(
+                    sentencia.on_conflict_do_update(
+                        index_elements=[UserHit.chat_id, UserHit.user_id, UserHit.rule_id],
+                        set_={"count": UserHit.count + cuantas},
+                    )
+                )
+            await session.commit()
+
+    async def top_rules(self, chat_id: int, limit: int = 20) -> list[tuple[str, str, int]]:
+        async with self.session_factory() as session:
+            filas = await session.execute(
+                select(Rule.phrase, Rule.emoji, Rule.hit_count)
+                .where(Rule.chat_id == chat_id)
+                .order_by(desc(Rule.hit_count), Rule.position)
+                .limit(limit)
+            )
+            return [(p, e, c) for p, e, c in filas.all()]
+
+    async def top_users(self, chat_id: int, limit: int = 10) -> list[tuple[int, int]]:
+        from sqlalchemy import func
+
+        async with self.session_factory() as session:
+            filas = await session.execute(
+                select(UserHit.user_id, func.sum(UserHit.count).label("total"))
+                .where(UserHit.chat_id == chat_id)
+                .group_by(UserHit.user_id)
+                .order_by(desc("total"))
+                .limit(limit)
+            )
+            return [(int(u), int(t)) for u, t in filas.all()]
