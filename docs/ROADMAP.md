@@ -7,14 +7,8 @@ Lo hecho no se borra: se mueve al historial.
 
 | Fecha | Petición (en sus palabras) | Estado | Notas / qué lo desbloquea |
 |---|---|---|---|
-| 2026-09-07 | "Bot de Telegram, se le añade a grupos y en base a palabras que ha fijado el admin, si un mensaje contiene esa palabra reacciona con un emoji, invitando a que otros reaccionen" | en curso | Spec y plan de 19 tareas escritos (`docs/diseno.md`). Falta ejecutarlo. |
-| 2026-09-07 | "El control de la lista de palabras y reacciones lo tendrá el admin en un chat privado, con control de todos los grupos en los que es admin y ha añadido al bot" | en curso | Panel inline. Cubierto por §7.2 del spec. |
-| 2026-09-07 | "Garantizaremos que el bot no guarda información de chats de ningún tipo, más allá de lo estrictamente necesario por el tiempo estrictamente necesario" | en curso | §8 del spec. La prueba es el test `SECRETO123`; no se da por hecho hasta que falle al romper el filtro a propósito. |
-| 2026-09-07 | "Que se construya y se despliegue en imágenes docker que publicaremos en GitHub" | pendiente | GHCR multi-arch. §12 del spec. |
-| 2026-09-07 | "Podrá ser self hosted" | pendiente | Polling por defecto + SQLite: `docker run` sin dominio ni TLS. |
-| 2026-09-07 | "Cliente pide también que haya un contador que se actualice de las veces que sale la palabra en el grupo" | en curso | Agregado por regla siempre; ranking por persona opt-in por grupo. Visible con `/marcador` y en el panel. §6, §7.4, §7.5. |
-| 2026-09-07 | Bot de pruebas @MiChupitoBot creado; token en `.env` (fuera del repo), privacy mode ya desactivado | hecho | Verificado con `getMe`: `can_read_all_group_messages: true`. Revocar el token antes de que la instancia pública toque a nadie real. |
-| 2026-09-07 | Instancia pública operada por el autor, además del self-host | pendiente | Implica política de privacidad publicada, `/privacy`, backups y responsabilidad sobre datos de terceros. §8. |
+| 2026-09-07 | Instancia pública operada por el autor, además del self-host | pendiente | `PRIVACY.md` ya está escrito (política + tabla técnica), pero le falta el contacto real del responsable del tratamiento (marcado con `<!-- ... -->` en el fichero, pendiente de que el autor lo rellene) y no hay ninguna instancia pública desplegada todavía. Implica también backups y responsabilidad operativa sobre datos de terceros. §8 del spec. |
+| 2026-09-07 | Seguimiento: clasificación de errores de reacción de Telegram | pendiente | El bot distingue "emoji prohibido aquí" de "mensaje saturado" por marcadores de texto, porque Telegram no publica códigos estables. Si aparece una redacción nueva de "emoji prohibido", la regla quedará activa y rota en silencio en vez de desactivarse. Vigilar los `logger.warning` de `_reaccion_rechazada` en producción y ampliar los marcadores. |
 
 ## Descartado
 
@@ -27,4 +21,13 @@ Lo hecho no se borra: se mueve al historial.
 
 ## Historial
 
-_(vacío)_
+| Fecha | Petición (en sus palabras) | Cierre | Commit / referencia |
+|---|---|---|---|
+| 2026-09-07 | "Bot de Telegram, se le añade a grupos y en base a palabras que ha fijado el admin, si un mensaje contiene esa palabra reacciona con un emoji, invitando a que otros reaccionen" | 2026-09-07 | Implementación completa de las 19 tareas del plan. Núcleo de la ruta caliente en `5f2b5c1` ("feat: ruta caliente que reacciona, cuenta y no deja rastro del texto"); en `HEAD` (`234ffe0`) la suite completa está en verde: 175 tests, `ruff check .` y `mypy --strict` limpios. |
+| 2026-09-07 | "El control de la lista de palabras y reacciones lo tendrá el admin en un chat privado, con control de todos los grupos en los que es admin y ha añadido al bot" | 2026-09-07 | Panel inline por privado. `10af6d7` (vistas de lectura), `c1c6cc9` (alta, edición, borrado y reordenación de reglas), `b06d2e0` (ajustes: cooldown, idioma, ranking, borrado total). |
+| 2026-09-07 | "Garantizaremos que el bot no guarda información de chats de ningún tipo, más allá de lo estrictamente necesario por el tiempo estrictamente necesario" | 2026-09-07 | `3c2c2de` (filtro de logging), `c5a7587` (endurecimiento del error_handler), `1379dd5` (portero estático AST sobre `handlers/`). Probado en `tests/handlers/test_group_privacidad.py` y `tests/handlers/test_no_se_registra_contenido.py`, ambos en verde en `234ffe0`. Documentado en detalle en `PRIVACY.md`. |
+| 2026-09-07 | "Que se construya y se despliegue en imágenes docker que publicaremos en GitHub" | 2026-09-07 | `234ffe0` ("chore: imagen Docker multiarquitectura e integración continua"). Imagen `chupitobot:verify` construida localmente, 255 MB. Workflow `.github/workflows/release.yml` publica en GHCR al crear un tag; ese tag (`v0.1.0`) es un paso posterior a esta tarea de documentación, no ejecutado todavía. |
+| 2026-09-07 | "Podrá ser self hosted" | 2026-09-07 | `c69758e` ("feat: retención, cableado de la aplicación y arranque"): `polling` por defecto + SQLite en volumen, sin dominio ni TLS necesarios. Instrucciones de `docker run` verificadas en `README.md`. |
+| 2026-09-07 | "Cliente pide también que haya un contador que se actualice de las veces que sale la palabra en el grupo" | 2026-09-07 | `a8e8fac` (marcador agregado, `/marcador`), `b06d2e0` (ranking por persona opt-in con aviso en el grupo). |
+| 2026-09-07 | Bot de pruebas @MiChupitoBot creado; token en `.env` (fuera del repo), privacy mode ya desactivado | 2026-09-07 | Verificado con `getMe`: `can_read_all_group_messages: true`. Sigue pendiente revocar ese token de pruebas antes de que cualquier instancia pública real toque a nadie. |
+| 2026-09-07 | "Optimiza en tiempo también... entrega features por hitos, que podamos ir viéndolo" | 2026-09-07 | Los 5 hitos se cumplieron: H1 núcleo de matching, H2 el bot reacciona, H3 panel, H4 marcador, H5 publicado (Docker + CI + esta documentación, tarea 19 de 19). |
