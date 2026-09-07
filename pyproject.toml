@@ -32,6 +32,13 @@ packages = ["src/chupitobot"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    # python-telegram-bot 22.2 avisa de que RetryAfter.retry_after pasará a ser timedelta en
+    # una versión mayor. Nuestro código nunca lee ese atributo; solo lo construye un test.
+    # Revisar al actualizar de PTB 22.
+    "ignore::telegram.warnings.PTBDeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 100
