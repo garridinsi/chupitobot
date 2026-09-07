@@ -168,36 +168,40 @@ async def on_private_text(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     idioma = resolve_language(quien.language_code)
     svc = services(context)
 
-    if accion != "palabra":
-        return
-    if not await _puede(svc, chat_id, quien.id, context, idioma):
-        context.user_data.pop("esperando", None)
-        return
-
-    palabra = mensaje.text.strip()
-    context.user_data.pop("esperando", None)
+    # Estructural, no una limpieza suelta junto a cada return: en cuanto se consume
+    # "esperando", CUALQUIER salida de aquí en adelante pasa por este finally. Añadir una rama
+    # nueva más adelante no puede dejarlo pegado por descuido.
     try:
-        validar_frase(palabra)
-    except PhraseNotSingleWord:
-        await context.bot.send_message(
-            chat_id=quien.id, text=t("panel.error_no_una_palabra", idioma)
-        )
-        return
+        if accion != "palabra":
+            return
+        if not await _puede(svc, chat_id, quien.id, context, idioma):
+            return
 
-    permitidos = await emojis_permitidos_en(context, chat_id)
-    if not permitidos:
-        await context.bot.send_message(
-            chat_id=quien.id, text=t("panel.emoji_no_permitido_en_el_grupo", idioma)
-        )
-        return
+        palabra = mensaje.text.strip()
+        try:
+            validar_frase(palabra)
+        except PhraseNotSingleWord:
+            await context.bot.send_message(
+                chat_id=quien.id, text=t("panel.error_no_una_palabra", idioma)
+            )
+            return
 
-    context.user_data["emoji_pendiente"] = (chat_id, palabra)
-    await context.bot.send_message(
-        chat_id=quien.id,
-        text=t("panel.pide_emoji", idioma, palabra=palabra),
-        reply_markup=construir_teclado_emoji(permitidos, CB_EMOJI, idioma),
-        parse_mode="Markdown",
-    )
+        permitidos = await emojis_permitidos_en(context, chat_id)
+        if not permitidos:
+            await context.bot.send_message(
+                chat_id=quien.id, text=t("panel.emoji_no_permitido_en_el_grupo", idioma)
+            )
+            return
+
+        context.user_data["emoji_pendiente"] = (chat_id, palabra)
+        await context.bot.send_message(
+            chat_id=quien.id,
+            text=t("panel.pide_emoji", idioma, palabra=palabra),
+            reply_markup=construir_teclado_emoji(permitidos, CB_EMOJI, idioma),
+            parse_mode="Markdown",
+        )
+    finally:
+        context.user_data.pop("esperando", None)
 
 
 async def _crear_con_emoji(
@@ -210,46 +214,50 @@ async def _crear_con_emoji(
         return
     chat_id, palabra = pendiente
     svc = services(context)
-    if not await _puede(svc, chat_id, user_id, context, idioma):
-        # Sin esto, alguien a quien se degrada a mitad del alta deja "emoji_pendiente" pegado
-        # en user_data hasta que cancele o empiece otra alta.
-        context.user_data.pop("emoji_pendiente", None)
-        return
-    emoji = _emoji_por_indice(indice)
-    if emoji is None:
-        logger.info("Índice de emoji fuera de rango: %s", indice)
-        return
+
+    # Estructural, no una limpieza suelta junto a cada return: en cuanto hay un
+    # "emoji_pendiente" que consumir, CUALQUIER salida de aquí en adelante —admin caducado,
+    # índice de emoji fuera de rango, cualquier RuleError, o el camino feliz— pasa por este
+    # finally. Una limpieza puntual junto a un solo `return` es justo lo que se olvida la
+    # próxima vez que se añade una rama nueva.
     try:
-        await svc.rules.add_rule(chat_id, palabra, emoji)
-    except PhraseNotSingleWord:
-        await context.bot.send_message(
-            chat_id=user_id, text=t("panel.error_no_una_palabra", idioma)
-        )
-        return
-    except DuplicatePhrase:
-        await context.bot.send_message(
-            chat_id=user_id, text=t("panel.error_duplicada", idioma, palabra=palabra),
-            parse_mode="Markdown",
-        )
-        return
-    except EmojiNotAllowed:
-        await context.bot.send_message(chat_id=user_id, text=t("panel.error_emoji", idioma))
-        return
-    except TooManyRules:
+        if not await _puede(svc, chat_id, user_id, context, idioma):
+            return
+        emoji = _emoji_por_indice(indice)
+        if emoji is None:
+            logger.info("Índice de emoji fuera de rango: %s", indice)
+            return
+        try:
+            await svc.rules.add_rule(chat_id, palabra, emoji)
+        except PhraseNotSingleWord:
+            await context.bot.send_message(
+                chat_id=user_id, text=t("panel.error_no_una_palabra", idioma)
+            )
+            return
+        except DuplicatePhrase:
+            await context.bot.send_message(
+                chat_id=user_id, text=t("panel.error_duplicada", idioma, palabra=palabra),
+                parse_mode="Markdown",
+            )
+            return
+        except EmojiNotAllowed:
+            await context.bot.send_message(chat_id=user_id, text=t("panel.error_emoji", idioma))
+            return
+        except TooManyRules:
+            await context.bot.send_message(
+                chat_id=user_id,
+                text=t("panel.error_demasiadas", idioma, maximo=MAX_REGLAS_POR_GRUPO),
+            )
+            return
+
         await context.bot.send_message(
             chat_id=user_id,
-            text=t("panel.error_demasiadas", idioma, maximo=MAX_REGLAS_POR_GRUPO),
+            text=t("panel.regla_creada", idioma, palabra=palabra, emoji=emoji),
+            parse_mode="Markdown",
         )
-        return
+        await mostrar_panel_grupo(context, user_id, chat_id, idioma)
     finally:
         context.user_data.pop("emoji_pendiente", None)
-
-    await context.bot.send_message(
-        chat_id=user_id,
-        text=t("panel.regla_creada", idioma, palabra=palabra, emoji=emoji),
-        parse_mode="Markdown",
-    )
-    await mostrar_panel_grupo(context, user_id, chat_id, idioma)
 
 
 async def _cambiar_emoji(

@@ -266,3 +266,81 @@ async def test_una_palabra_demasiado_larga_se_rechaza_al_escribirla(
     assert "palabra" in bot.enviados[-1][1].lower()
     assert "emoji_pendiente" not in contexto.user_data
     assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_indice_de_emoji_fuera_de_rango_no_deja_estado_pegado(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """El bug de la ronda 2: la guarda de rango abría una salida que se saltaba la limpieza."""
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    contexto.user_data = {"emoji_pendiente": (CHAT, "cerveza")}
+
+    await on_callback_reglas(update_callback("em:9999", contexto.bot), cast(Any, contexto))
+
+    assert "emoji_pendiente" not in contexto.user_data
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_indice_de_emoji_no_numerico_no_revienta_ni_toca_el_estado(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    pendiente = {"emoji_pendiente": (CHAT, "cerveza")}
+    contexto.user_data = dict(pendiente)
+
+    await on_callback_reglas(update_callback("em:abc", contexto.bot), cast(Any, contexto))
+
+    # Nunca llegó a un `rule_id`/índice válido: el estado pendiente queda tal cual estaba,
+    # listo para que la persona pulse un botón de verdad.
+    assert contexto.user_data == pendiente
+    assert await servicio.rules.list_rules(CHAT) == []
+
+
+async def test_sem_con_partes_incompletas_no_revienta_ni_cambia_nada(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    contexto.user_data = {}
+
+    await on_callback_reglas(update_callback(f"sem:{regla.id}", contexto.bot), cast(Any, contexto))
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("cerveza", "🍾")]
+    assert contexto.user_data == {}
+
+
+async def test_sem_con_partes_no_numericas_no_revienta_ni_cambia_nada(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, _ = servicios
+    await servicio.admins.link(CHAT, 7)
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    contexto.user_data = {}
+
+    await on_callback_reglas(update_callback("sem:x:y", contexto.bot), cast(Any, contexto))
+
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("cerveza", "🍾")]
+    assert contexto.user_data == {}
+
+
+async def test_cambiar_emoji_de_una_regla_con_reacciones_desactivadas_lo_dice(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    regla = await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    cast(BotDePanel, bot).reacciones_disponibles = []
+    contexto.user_data = {}
+
+    await on_callback_reglas(
+        update_callback(f"edem:{regla.id}", contexto.bot), cast(Any, contexto)
+    )
+
+    assert "restring" in bot.enviados[-1][1].lower()
+    reglas = await servicio.rules.list_rules(CHAT)
+    assert [(r.phrase, r.emoji) for r in reglas] == [("cerveza", "🍾")]
