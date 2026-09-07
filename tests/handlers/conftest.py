@@ -24,6 +24,7 @@ class BotFalso:
     enviados: list[tuple[int, str]] = field(default_factory=list)
     error_al_reaccionar: Exception | None = None
     status_miembro: str = "administrator"
+    nombre_miembro: str = "Quien Sea"
 
     async def set_message_reaction(
         self, chat_id: int, message_id: int, reaction: Any, **_: Any
@@ -37,7 +38,11 @@ class BotFalso:
         self.enviados.append((chat_id, text))
 
     async def get_chat_member(self, chat_id: int, user_id: int) -> Any:
-        return type("M", (), {"status": self.status_miembro})()
+        usuario = type("U", (), {"full_name": self.nombre_miembro})()
+        return type("M", (), {"status": self.status_miembro, "user": usuario})()
+
+    async def get_me(self) -> Any:
+        return type("U", (), {"username": "ChupitoBot"})()
 
 
 class AplicacionFalsa:
