@@ -156,6 +156,23 @@ async def test_el_boton_de_activar_ranking_pide_confirmacion_pero_apagarlo_es_di
     assert f"rank:{CHAT}:0" in datas
 
 
+async def test_la_pantalla_de_consentimiento_del_ranking_lleva_markdown(
+    servicios_con_teclado: tuple[Services, BotConTeclado], contexto_con_teclado: ContextoFalso
+) -> None:
+    """`ajustes.ranking_aviso_activar` lleva "*cada persona*" en negrita a propósito: sin
+    `parse_mode="Markdown"` los asteriscos se veían en crudo en un mensaje de consentimiento
+    sobre datos personales (re-revisión, cosmético).
+    """
+    servicio, bot = servicios_con_teclado
+    await servicio.admins.link(CHAT, 7)
+    contexto_con_teclado.user_data = {}
+    await on_callback_ajustes(
+        update_callback(f"rank:{CHAT}:confirmar"), cast(Any, contexto_con_teclado)
+    )
+    assert bot.parse_modes[-1] == "Markdown"
+    assert "*" in bot.enviados[-1][1]
+
+
 async def test_pulsar_activar_ranking_no_activa_nada_hasta_confirmar(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:

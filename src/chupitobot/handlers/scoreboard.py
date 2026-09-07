@@ -43,8 +43,12 @@ async def cmd_marcador(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     lineas = [t("grupo.marcador_titulo", idioma), ""]
+    # Igual que el listado del panel: la palabra la escribe el admin y se guarda cruda, así
+    # que un acento grave al final sobrevive a `validar_frase` y rompía /marcador entero sin
+    # este escapado (revisión final §2, ronda 2).
     lineas += [
-        t("grupo.marcador_linea", idioma, emoji=emoji, palabra=palabra, cuenta=cuenta)
+        t("grupo.marcador_linea", idioma, emoji=emoji, palabra=escape_markdown(palabra),
+          cuenta=cuenta)
         for palabra, emoji, cuenta in palabras
     ]
 

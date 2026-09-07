@@ -90,8 +90,12 @@ async def mostrar_panel_grupo(
         lineas = []
         for posicion, regla in enumerate(reglas, start=1):
             clave = "panel.regla_linea" if regla.enabled else "panel.regla_desactivada_linea"
+            # La palabra la escribe el admin y se guarda cruda (`add_rule` no la normaliza
+            # antes de guardarla): un acento grave al final sobrevive a `validar_frase` y
+            # rompía el listado entero al interpolarse sin escapar dentro de un mensaje
+            # parse_mode="Markdown" (revisión final §2, ronda 2).
             lineas.append(
-                t(clave, idioma, posicion=posicion, palabra=regla.phrase,
+                t(clave, idioma, posicion=posicion, palabra=escape_markdown(regla.phrase),
                   emoji=regla.emoji, cuenta=regla.hit_count)
             )
         cuerpo = "\n".join(lineas)

@@ -62,6 +62,22 @@ async def test_con_ranking_muestra_personas(
     assert "Quién" in bot.enviados[-1][1] or "7" in bot.enviados[-1][1]
 
 
+async def test_una_palabra_con_acento_grave_en_marcador_llega_escapada(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    """Regresión de la re-revisión: `/marcador` envuelve la palabra entre acentos graves, lo
+    que protege de `_` y `*` pero no de un acento grave suelto dentro de la propia palabra
+    -- justo el caso que sobrevive a `validar_frase` (revisión final §2, ronda 2).
+    """
+    servicio, bot = servicios
+    regla = await servicio.rules.add_rule(CHAT, "cerveza`", "🍾")
+    servicio.counters.record(CHAT, [regla.id])
+    await cmd_marcador(hacer_update("/marcador"), cast(Any, contexto))
+    texto = bot.enviados[-1][1]
+    assert "cerveza\\`" in texto
+    assert bot.parse_modes[-1] == "Markdown"
+
+
 async def test_un_nombre_de_pantalla_con_guion_bajo_llega_escapado(
     servicios: tuple[Services, BotFalso], contexto: ContextoFalso
 ) -> None:

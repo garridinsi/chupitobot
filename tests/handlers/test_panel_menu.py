@@ -135,6 +135,24 @@ async def test_el_titulo_del_panel_con_guion_bajo_llega_escapado(
     assert bot.parse_modes[-1] == "Markdown"
 
 
+async def test_una_palabra_con_acento_grave_en_el_listado_del_panel_llega_escapada(
+    servicios: tuple[Services, BotFalso], contexto: ContextoConEstado
+) -> None:
+    """Regresión de la re-revisión: el listado de reglas envuelve la palabra entre acentos
+    graves, lo que protege de `_` y `*` pero no de un acento grave suelto dentro de la propia
+    palabra -- justo el caso que sobrevive a `validar_frase` (revisión final §2, ronda 2).
+    """
+    servicio, bot = servicios
+    await servicio.admins.link(CHAT, 7)
+    await servicio.rules.add_rule(CHAT, "cerveza`", "🍾")
+    contexto.user_data = {}
+    contexto.args = [f"g{CHAT}"]
+    await cmd_start(update_privado(f"/start g{CHAT}"), cast(Any, contexto))
+    texto = bot.enviados[-1][1]
+    assert "cerveza\\`" in texto
+    assert bot.parse_modes[-1] == "Markdown"
+
+
 async def test_el_panel_muestra_las_reglas_con_su_contador(
     servicios: tuple[Services, BotFalso], contexto: ContextoConEstado
 ) -> None:

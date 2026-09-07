@@ -10,6 +10,8 @@ Lo hecho no se borra: se mueve al historial.
 | 2026-09-07 | Instancia pública operada por el autor, además del self-host | pendiente | `PRIVACY.md` ya está escrito (política + tabla técnica), pero le falta el contacto real del responsable del tratamiento (marcado con `<!-- ... -->` en el fichero, pendiente de que el autor lo rellene) y no hay ninguna instancia pública desplegada todavía. Implica también backups y responsabilidad operativa sobre datos de terceros. §8 del spec. |
 | 2026-09-07 | Seguimiento: clasificación de errores de reacción de Telegram | pendiente | El bot distingue "emoji prohibido aquí" de "mensaje saturado" por marcadores de texto, porque Telegram no publica códigos estables. Si aparece una redacción nueva de "emoji prohibido", la regla quedará activa y rota en silencio en vez de desactivarse. Vigilar los `logger.warning` de `_reaccion_rechazada` en producción y ampliar los marcadores. |
 
+| 2026-09-07 | "no se publican los comandos disponibles (que deberán ser según el rol de usuario)" | pendiente | Publicar la lista de comandos con `setMyCommands` y ámbitos de Telegram, distinta para chat privado, para miembros de grupo y para administradores de grupo. Localizada en es y en. Diseño presentado, esperando visto bueno. |
+
 ## Descartado
 
 | Fecha | Qué | Por qué |

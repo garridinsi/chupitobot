@@ -140,3 +140,54 @@ async def test_si_el_volcado_falla_la_cuenta_vuelve_al_acumulador(
     async with session_factory() as session:
         fila = await session.get(Rule, regla.id)
         assert fila is not None and fila.hit_count == 1
+
+
+async def test_descartar_de_grupo_solo_tira_lo_de_ese_grupo_y_no_toca_por_regla(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    """Unitario y aislado del handler: `descartar_de_grupo` solo debe vaciar las entradas
+    de `_por_persona` de ese chat. `_por_regla` (y por tanto `top_rules`) no es dato
+    personal y no debe verse afectado, ni tampoco los datos por persona de otro grupo.
+    """
+    otro_chat = CHAT - 1
+    await reglas.ensure_group(otro_chat, "Otro grupo")
+    a = await reglas.add_rule(CHAT, "cerveza", "🍾")
+    b = await reglas.add_rule(otro_chat, "chupito", "🥴")
+
+    contadores = CounterService(session_factory)
+    contadores.record(CHAT, [a.id], user_id=7)
+    contadores.record(otro_chat, [b.id], user_id=9)
+    pendientes_antes = contadores.pending
+
+    contadores.descartar_de_grupo(CHAT)
+
+    assert contadores.pending == pendientes_antes - 1
+    await contadores.flush()
+    assert await contadores.top_users(CHAT) == []
+    assert await contadores.top_users(otro_chat) == [(9, 1)]
+    # `_por_regla` no lo toca `descartar_de_grupo`: el contador agregado de la regla de CHAT
+    # sigue vivo y se vuelca igual.
+    top_reglas_chat = await contadores.top_rules(CHAT)
+    assert [(palabra, cuenta) for palabra, _, cuenta in top_reglas_chat] == [("cerveza", 1)]
+
+
+async def test_descartar_de_persona_solo_tira_lo_de_esa_persona_en_ese_grupo(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    """Igual que el anterior, pero acotado a una persona: otras personas del mismo grupo y
+    el contador agregado por regla deben sobrevivir intactos.
+    """
+    regla = await reglas.add_rule(CHAT, "cerveza", "🍾")
+    contadores = CounterService(session_factory)
+    contadores.record(CHAT, [regla.id], user_id=7)
+    contadores.record(CHAT, [regla.id], user_id=9)
+    pendientes_antes = contadores.pending
+
+    contadores.descartar_de_persona(CHAT, 7)
+
+    assert contadores.pending == pendientes_antes - 1
+    await contadores.flush()
+    assert await contadores.top_users(CHAT) == [(9, 1)]
+    async with session_factory() as session:
+        fila = await session.get(Rule, regla.id)
+        assert fila is not None and fila.hit_count == 2

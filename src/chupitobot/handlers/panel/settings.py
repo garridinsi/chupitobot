@@ -197,7 +197,13 @@ async def _mostrar_confirmar_ranking(
         ),
     ]])
     await context.bot.send_message(
-        chat_id=user_id, text=t("ajustes.ranking_aviso_activar", idioma), reply_markup=teclado
+        # `ajustes.ranking_aviso_activar` lleva "*cada persona*" en negrita a propósito: es
+        # un mensaje de consentimiento sobre datos personales, y sin parse_mode los asteriscos
+        # se veían en crudo. No interpola nada, así que no hace falta escapar (re-revisión).
+        chat_id=user_id,
+        text=t("ajustes.ranking_aviso_activar", idioma),
+        reply_markup=teclado,
+        parse_mode="Markdown",
     )
 
 
