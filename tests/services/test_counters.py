@@ -116,3 +116,27 @@ async def test_flush_de_una_regla_ya_borrada_no_revienta(
     await reglas.delete_rule(regla.id)
     await contadores.flush()
     assert contadores.pending == 0
+
+
+async def test_si_el_volcado_falla_la_cuenta_vuelve_al_acumulador(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    regla = await reglas.add_rule(CHAT, "cerveza", "🍾")
+    contadores = CounterService(session_factory)
+    contadores.record(CHAT, [regla.id])
+
+    def fabrica_rota() -> AsyncSession:
+        raise RuntimeError("la base de datos no responde")
+
+    buena = contadores.session_factory
+    contadores.session_factory = fabrica_rota  # type: ignore[assignment]
+    with pytest.raises(RuntimeError):
+        await contadores.flush()
+    contadores.session_factory = buena
+
+    assert contadores.pending == 1
+
+    await contadores.flush()
+    async with session_factory() as session:
+        fila = await session.get(Rule, regla.id)
+        assert fila is not None and fila.hit_count == 1

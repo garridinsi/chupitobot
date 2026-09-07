@@ -12,7 +12,7 @@ import logging
 from collections import Counter
 from collections.abc import Sequence
 
-from sqlalchemy import desc, select, update
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -46,6 +46,26 @@ class CounterService:
         por_regla, self._por_regla = self._por_regla, Counter()
         por_persona, self._por_persona = self._por_persona, Counter()
 
+        try:
+            await self._volcar(por_regla, por_persona)
+        except Exception as error:
+            # La transacción hizo rollback, así que nada llegó a aplicarse. Devolvemos lo
+            # extraído al acumulador para que el siguiente volcado lo reintente. Sin esto,
+            # un fallo de la base de datos se come la cuenta en silencio y para siempre.
+            # Esto asume que `_volcar` es atómica (todo o nada); si dejara de serlo, devolver
+            # al acumulador podría duplicar lo que sí llegó a aplicarse.
+            self._por_regla.update(por_regla)
+            self._por_persona.update(por_persona)
+            logger.error(
+                "Falló el volcado de contadores (%s); %s reglas devueltas al acumulador",
+                type(error).__name__,
+                len(por_regla),
+            )
+            raise
+
+    async def _volcar(
+        self, por_regla: Counter[int], por_persona: Counter[tuple[int, int, int]]
+    ) -> None:
         async with self.session_factory() as session:
             for rule_id, cuantas in por_regla.items():
                 await session.execute(
@@ -81,8 +101,6 @@ class CounterService:
             return [(p, e, c) for p, e, c in filas.all()]
 
     async def top_users(self, chat_id: int, limit: int = 10) -> list[tuple[int, int]]:
-        from sqlalchemy import func
-
         async with self.session_factory() as session:
             filas = await session.execute(
                 select(UserHit.user_id, func.sum(UserHit.count).label("total"))
