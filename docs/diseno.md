@@ -1,7 +1,7 @@
 # ChupitoBot — diseño
 
 Fecha: 2026-09-07
-Estado: aprobado, pendiente de plan de implementación
+Estado: aprobado
 Repositorio: `github.com/garridinsi/chupitobot` — imagen `ghcr.io/garridinsi/chupitobot`
 Licencia: AGPL-3.0
 
@@ -15,8 +15,7 @@ sumarse a la reacción. Además lleva la cuenta de cuántas veces ha salido cada
 Toda la configuración se hace desde un chat privado con el bot, donde cada admin ve y
 gobierna los grupos en los que es administrador y en los que está el bot.
 
-El proyecto es open source y self-hostable. Además habrá una instancia pública operada por
-quien lo despliegue en su propia infraestructura.
+El proyecto es open source y self-hostable: cada quien levanta su propia instancia.
 
 ## 2. Alcance
 
@@ -70,7 +69,7 @@ Estas restricciones no son detalles de implementación: dictan el producto.
 
 | # | Decisión | Por qué |
 |---|---|---|
-| D1 | Python 3.13 + python-telegram-bot | Mismo stack que `otro proyecto`: convenciones, CI y Dockerfile ya conocidos. El bot es I/O-bound y de bajo tráfico, así que el runtime no es el cuello de botella. |
+| D1 | Python 3.13 + python-telegram-bot | Ecosistema maduro para bots de Telegram y tipado estricto de extremo a extremo. El bot es I/O-bound y de bajo tráfico, así que el runtime no es el cuello de botella. |
 | D2 | Un solo proceso; polling por defecto, webhook por env var | Polling hace que self-hostear sea `docker run` sin dominio ni TLS ni puertos. Webhook queda disponible para la instancia pública detrás del reverse proxy existente. |
 | D3 | Solo SQLite en v1 | Escrituras escasas (config + contadores en lote). WAL aguanta miles de grupos. Self-host de un contenedor sin servicio de BD; backup = copiar un fichero. SQLAlchemy deja abierta la puerta a Postgres. |
 | D4 | Panel solo con botones inline | Elegido a propósito. Nadie memoriza sintaxis y es imposible introducir un emoji inválido. |
@@ -273,8 +272,7 @@ debería destruir el marcador del grupo.
 
 ### Instancia pública
 
-Al operar una instancia pública quien la opere es responsable del tratamiento de datos de
-terceros. Requisitos añadidos:
+Quien opere una instancia pública es responsable del tratamiento de datos de terceros. Requisitos añadidos:
 
 - Política de privacidad publicada y enlazada desde el README y desde `/privacy`.
 - Comando `/privacy` que resume, en el idioma del usuario, qué se guarda y qué no.
