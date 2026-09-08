@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -21,6 +22,20 @@ from chupitobot.db.models import Group, GroupAdmin
 logger = logging.getLogger(__name__)
 
 _ESTADOS_DE_ADMIN = frozenset({"administrator", "creator"})
+
+
+@dataclass(frozen=True, slots=True)
+class GroupView:
+    """Un grupo tal y como se pinta en el panel: el grupo y si quien lo ve es administradora
+    de verdad de él (`es_admin=True`) o solo lo ve por ser superadministradora (`False`).
+
+    Esta distinción es la que decide si el panel dibuja botones de acción. No es, ni debe
+    usarse como, una autorización de escritura: eso lo sigue decidiendo únicamente
+    `AdminService.is_admin(..., fresh=True)` en el momento de escribir.
+    """
+
+    group: Group
+    es_admin: bool
 
 
 class AdminService:
@@ -124,3 +139,33 @@ class AdminService:
             if await self.is_admin(grupo.chat_id, user_id, fresh=False):
                 vigentes.append(grupo)
         return vigentes
+
+    async def groups_visible_para(
+        self, user_id: int, *, super_admin: bool
+    ) -> list[GroupView]:
+        """Grupos que esta persona puede abrir desde el panel.
+
+        Para una persona normal es exactamente `groups_for`: sus grupos, todos con
+        `es_admin=True`.
+
+        Para una superadministradora incluye ADEMÁS todos los grupos que el bot conoce y no
+        ha dejado (`removed_at is None`), marcados `es_admin=False` salvo los que también
+        administra de verdad. No amplía ningún permiso de escritura: solo qué se lista y se
+        pinta.
+        """
+        grupos_admin = await self.groups_for(user_id)
+        if not super_admin:
+            return [GroupView(group=grupo, es_admin=True) for grupo in grupos_admin]
+
+        chat_ids_admin = {grupo.chat_id for grupo in grupos_admin}
+        async with self._session_factory() as session:
+            todos = list(
+                (
+                    await session.scalars(
+                        select(Group).where(Group.removed_at.is_(None)).order_by(Group.title)
+                    )
+                ).all()
+            )
+        return [
+            GroupView(group=grupo, es_admin=grupo.chat_id in chat_ids_admin) for grupo in todos
+        ]

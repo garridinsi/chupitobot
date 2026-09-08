@@ -92,6 +92,7 @@ Solo `BOT_TOKEN` es obligatoria. El resto tiene un valor por defecto razonable
 | `RETENTION_DAYS` | `30` | Días de gracia antes de borrar los datos de un grupo del que se expulsó al bot. |
 | `COUNTER_FLUSH_INTERVAL_S` | `10` | Cada cuánto se vuelcan a base de datos los contadores acumulados en memoria. |
 | `ADMIN_CACHE_TTL_S` | `60` | Cuánto se cachea en memoria quién es admin de cada grupo. |
+| `SUPER_ADMIN_IDS` | `""` | IDs numéricos de Telegram separados por comas (p. ej. `111111,222222`) con acceso de **superadministrador de solo lectura**: ven desde `/start` todos los grupos que el bot conoce, no solo los suyos, pero no pueden cambiar nada de un grupo del que no son admin de verdad. Vacío por defecto: quien se self-hostee no tiene superadministrador salvo que lo pida explícitamente aquí. |
 
 Con `polling` (el modo por defecto) no hace falta dominio ni TLS: sirve para self-hosting
 detrás de cualquier NAT.

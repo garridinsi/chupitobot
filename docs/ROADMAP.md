@@ -30,7 +30,11 @@ Lo hecho no se borra: se mueve al historial.
 
 | 2026-09-08 | "Aviso cuando el bot se cae" (de una lista de mejoras propuestas) | en curso | Hoy el healthcheck marca `unhealthy` y nadie se entera; Docker no reinicia por estar enfermo, solo por morir. Vigilante en el servidor que avise por Telegram al detectar la transición. |
 
-| 2026-09-08 | "Configurar un user id de super admin, en mi instancia sería el mío" | en curso | `SUPER_ADMIN_IDS`, vacía por defecto. Alcance elegido: **solo lectura** — ve todos los grupos y su configuración, no puede editar ninguno. La verificación en vivo contra Telegram sigue gobernando TODA escritura, sin excepción para el superadministrador. Se registra cada acceso y se documenta en PRIVACY.md. |
+| 2026-09-08 | "Configurar un user id de super admin, en mi instancia sería el mío" | hecho | `SUPER_ADMIN_IDS`, vacía por defecto. Alcance elegido: **solo lectura** — ve todos los grupos y su configuración, no puede editar ninguno. La verificación en vivo contra Telegram sigue gobernando TODA escritura, sin excepción para el superadministrador. Se registra cada acceso y se documenta en PRIVACY.md. |
+
+| 2026-09-08 | "Que un usuario pueda pedirle al bot por privado estadísticas de los grupos de los que es miembro" | pendiente | `/marcador` en privado: lista los grupos donde es miembro (comprobado en vivo) y enseña lo mismo que enseñaría en el grupo, ni más ni menos. Más su propio recuento. |
+| 2026-09-08 | "dame los changelog por Telegram solo a mí cada vez que despliegues" | pendiente | Misma convención que `otro proyecto`: `release.json` horneado en la imagen, aviso una sola vez por versión con persistencia en tabla, destinatarios = `SUPER_ADMIN_IDS`. |
+| 2026-09-08 | Alertas de contenedores: desacopladas de ChupitoBot | hecho | El vigilante enviaba por el token de ChupitoBot y mezclaba proyectos. Ahora exige su propio bot; sin token configurado vigila pero solo escribe en su log, y lo dice en cada pasada. |
 
 ## Descartado
 

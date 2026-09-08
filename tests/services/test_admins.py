@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from telegram.error import TelegramError
 
 from chupitobot.db.models import GroupAdmin
-from chupitobot.services.admins import AdminService
+from chupitobot.services.admins import AdminService, GroupView
 from chupitobot.services.rules import RuleService
 
 CHAT = -1001234567890
@@ -120,3 +120,51 @@ async def test_groups_for_solo_devuelve_los_grupos_donde_sigue_siendo_admin(
     bot.status = "member"
     servicio.invalidate_user(7)
     assert await servicio.groups_for(7) == []
+
+
+OTRO_CHAT = -1009876543210
+
+
+async def test_groups_visible_para_una_persona_normal_solo_ve_lo_suyo(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    bot = BotFalso("administrator")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    await servicio.link(CHAT, 7)
+    vistas = await servicio.groups_visible_para(7, super_admin=False)
+    assert [(v.group.chat_id, v.es_admin) for v in vistas] == [(CHAT, True)]
+
+
+async def test_groups_visible_para_un_superadmin_ve_todos_marcando_los_ajenos(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    bot = BotFalso("administrator")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    await servicio.link(CHAT, 7)
+    vistas = {
+        v.group.chat_id: v.es_admin
+        for v in await servicio.groups_visible_para(7, super_admin=True)
+    }
+    assert vistas == {CHAT: True, OTRO_CHAT: False}
+
+
+async def test_groups_visible_para_un_superadmin_no_incluye_grupos_que_el_bot_dejo(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    await reglas.mark_removed(OTRO_CHAT)
+    bot = BotFalso("administrator")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    vistas = await servicio.groups_visible_para(7, super_admin=True)
+    assert OTRO_CHAT not in {v.group.chat_id for v in vistas}
+
+
+def test_groupview_es_una_pareja_grupo_es_admin() -> None:
+    from chupitobot.db.models import Group
+
+    grupo = Group(chat_id=CHAT, title="x")
+    vista = GroupView(group=grupo, es_admin=False)
+    assert vista.group is grupo
+    assert vista.es_admin is False

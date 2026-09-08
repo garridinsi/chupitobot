@@ -43,6 +43,35 @@ def test_webhook_sin_secreto_avisa_en_el_log(
     assert "WEBHOOK_SECRET_TOKEN" in caplog.text
 
 
+def test_sin_super_admin_ids_nadie_es_superadmin(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BOT_TOKEN", "123:abc")
+    monkeypatch.delenv("SUPER_ADMIN_IDS", raising=False)
+    settings = Settings()
+    assert settings.super_admin_id_set == frozenset()
+    assert settings.es_super_admin(7) is False
+    assert settings.es_super_admin(0) is False
+
+
+def test_super_admin_ids_tolera_espacios_y_entradas_vacias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("SUPER_ADMIN_IDS", " 111, 222,,  333 ,")
+    settings = Settings()
+    assert settings.super_admin_id_set == frozenset({111, 222, 333})
+    assert settings.es_super_admin(111) is True
+    assert settings.es_super_admin(999) is False
+
+
+def test_super_admin_ids_con_entrada_no_numerica_falla_el_arranque(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("SUPER_ADMIN_IDS", "111,abc,333")
+    with pytest.raises(ValidationError, match="SUPER_ADMIN_IDS"):
+        Settings()
+
+
 def test_webhook_con_secreto_no_avisa(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

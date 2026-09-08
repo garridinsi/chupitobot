@@ -33,6 +33,8 @@
   "panel.error_emoji": "Ese emoji no vale como reacción. Telegram solo permite unos cuantos, y son los que te enseño en el teclado.",
   "panel.error_demasiadas": "Este grupo ha llegado al máximo de {maximo} palabras.",
   "panel.no_eres_admin": "Ya no eres administrador de ese grupo, así que no puedo dejarte tocarlo.",
+  "panel.titulo_superadmin": "👁 {titulo}",
+  "panel.aviso_superadmin": "_Lo estás viendo como superadministrador. Es solo lectura: no puedes cambiar nada de este grupo._",
   "panel.emoji_no_permitido_en_el_grupo": "Este grupo tiene restringidas las reacciones. Solo puedo usar las que su administración permite.",
   "ajustes.titulo": "*Ajustes de {titulo}*",
   "ajustes.cooldown": "⏱ Espera por persona entre reacciones: {segundos}s",

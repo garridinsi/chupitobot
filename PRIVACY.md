@@ -77,6 +77,31 @@ No es una declaración de intenciones: se impone en el código y se comprueba co
    tabla de la base de datos**. Esta garantía no se da por buena por estar escrita: se
    verifica rompiendo el filtro a propósito y comprobando que el test se pone en rojo.
 
+## Superadministrador de solo lectura
+
+Quien opera la instancia puede configurar, con la variable de entorno `SUPER_ADMIN_IDS`
+(vacía por defecto: la mayoría de instancias no tiene ninguno), uno o varios identificadores
+de Telegram con acceso de **superadministrador**. Desde `/start`, esa persona ve **todos los
+grupos** que el bot conoce, no solo aquellos de los que es administradora, con sus reglas,
+contadores y ajustes actuales.
+
+Es una ampliación de **lectura únicamente**: un superadministrador **no puede modificar
+nada** de un grupo del que no es administrador de verdad. No puede añadir ni borrar palabras,
+cambiar su emoji, reordenarlas, tocar ningún ajuste ni borrar los datos de ese grupo — cada
+intento de escritura pasa por la misma comprobación en vivo contra Telegram
+(`getChatMember`) que se le exige a cualquier otra persona, así que un `callback_data` de
+escritura fabricado a mano se rechaza igual. En el panel se marca visualmente qué grupos ve
+por ser superadministrador y se avisa de que esa vista es de solo lectura.
+
+Cada vez que un superadministrador abre un grupo del que no es administrador, queda
+registrado en el log del proceso (solo su identificador y el del grupo, nunca el título del
+grupo ni contenido de ningún mensaje): es la contrapartida de ampliar quién puede leer la
+configuración de un grupo sin ser su administrador.
+
+En la práctica, esta figura no concede un poder nuevo: quien opera la instancia ya tiene
+acceso completo a la base de datos por otras vías (por ejemplo, acceso SSH al servidor). Es
+una interfaz cómoda desde Telegram para ver lo que de otro modo consultaría con SQL.
+
 ## Retención
 
 Cuando el bot sale de un grupo (lo expulsan, o lo elimina un admin), se marca la fecha en
