@@ -56,6 +56,9 @@ contenedor. Las migraciones de Alembic se aplican solas al arrancar.
   borras todos los datos del grupo.
 - **`/marcador`** dentro del grupo: cuántas veces ha salido cada palabra, y si el ranking por
   persona está activado, quién más lo dice.
+- **`/marcador`** en privado: te enseña, con botones, los grupos de los que eres miembro
+  ahora mismo, y al elegir uno te manda su marcador por privado (sin ensuciar la
+  conversación del grupo) más una línea con tu propio recuento en ese grupo.
 - **`/olvidame`** dentro del grupo: borra tu recuento personal en ese grupo.
 - **`/start`** en privado: lista los grupos donde eres admin y te lleva a su panel.
 - **`/privacy`** y **`/help`**: qué guarda el bot y cómo se usa, en tu idioma.

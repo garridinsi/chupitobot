@@ -22,7 +22,7 @@ def test_se_registran_todos_los_handlers() -> None:
     registrados = [type(h).__name__ for grupo in app.handlers.values() for h in grupo]
     assert registrados.count("CommandHandler") >= 6
     assert "ChatMemberHandler" in registrados
-    assert registrados.count("CallbackQueryHandler") == 3
+    assert registrados.count("CallbackQueryHandler") == 4
     assert registrados.count("MessageHandler") == 2
 
 

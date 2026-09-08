@@ -168,3 +168,103 @@ def test_groupview_es_una_pareja_grupo_es_admin() -> None:
     vista = GroupView(group=grupo, es_admin=False)
     assert vista.group is grupo
     assert vista.es_admin is False
+
+
+# ---- is_member / groups_member_of --------------------------------------------------
+
+
+@pytest.mark.parametrize("status", ["creator", "administrator", "member"])
+async def test_is_member_cierto_para_creator_administrator_y_member(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService, status: str
+) -> None:
+    servicio = AdminService(session_factory, BotFalso(status))  # type: ignore[arg-type]
+    assert await servicio.is_member(CHAT, 7) is True
+
+
+@pytest.mark.parametrize("status", ["left", "kicked"])
+async def test_is_member_falso_para_left_y_kicked(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService, status: str
+) -> None:
+    servicio = AdminService(session_factory, BotFalso(status))  # type: ignore[arg-type]
+    assert await servicio.is_member(CHAT, 7) is False
+
+
+@dataclass
+class MiembroRestringidoFalso:
+    status: str
+    is_member: bool
+
+
+class BotRestringidoFalso:
+    def __init__(self, es_miembro: bool) -> None:
+        self._es_miembro = es_miembro
+
+    async def get_chat_member(self, chat_id: int, user_id: int) -> MiembroRestringidoFalso:
+        return MiembroRestringidoFalso(status="restricted", is_member=self._es_miembro)
+
+
+async def test_is_member_restricted_depende_de_is_member(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    servicio = AdminService(session_factory, BotRestringidoFalso(True))  # type: ignore[arg-type]
+    assert await servicio.is_member(CHAT, 7) is True
+    servicio2 = AdminService(session_factory, BotRestringidoFalso(False))  # type: ignore[arg-type]
+    assert await servicio2.is_member(CHAT, 7) is False
+
+
+async def test_is_member_falla_en_cerrado_si_telegram_falla(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    bot = BotFalso("member")
+    bot.excepcion = TelegramError("chat not found")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert await servicio.is_member(CHAT, 7) is False
+
+
+async def test_is_member_reutiliza_la_misma_cache_que_is_admin(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    """Una sola consulta a Telegram debe bastar para responder is_admin e is_member: no debe
+    existir una segunda caché ni una segunda llamada para lo mismo."""
+    bot = BotFalso("administrator")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert await servicio.is_member(CHAT, 7, fresh=False) is True
+    assert await servicio.is_admin(CHAT, 7, fresh=False) is True
+    assert bot.llamadas == 1
+
+
+async def test_groups_member_of_solo_los_grupos_donde_es_miembro_ahora(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    bot = BotFalso("member")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert {g.chat_id for g in await servicio.groups_member_of(7)} == {CHAT, OTRO_CHAT}
+
+
+async def test_groups_member_of_no_incluye_un_grupo_que_dejo(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    bot = BotFalso("left")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert await servicio.groups_member_of(7) == []
+
+
+async def test_groups_member_of_no_incluye_grupos_que_el_bot_dejo(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    await reglas.ensure_group(OTRO_CHAT, "Otro grupo")
+    await reglas.mark_removed(OTRO_CHAT)
+    bot = BotFalso("member")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert {g.chat_id for g in await servicio.groups_member_of(7)} == {CHAT}
+
+
+async def test_groups_member_of_si_getchatmember_falla_no_se_lista(
+    session_factory: async_sessionmaker[AsyncSession], reglas: RuleService
+) -> None:
+    bot = BotFalso("member")
+    bot.excepcion = TelegramError("chat not found")
+    servicio = AdminService(session_factory, bot)  # type: ignore[arg-type]
+    assert await servicio.groups_member_of(7) == []

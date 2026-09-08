@@ -1,7 +1,9 @@
-"""¿Es esta persona administradora de este grupo AHORA MISMO?
+"""¿Es esta persona administradora, o simplemente miembro, de este grupo AHORA MISMO?
 
 Único módulo de `services/` que habla con la API de Telegram, porque la respuesta solo la
-tiene Telegram y guardarla sería justo el error que este módulo existe para evitar.
+tiene Telegram y guardarla sería justo el error que este módulo existe para evitar. Las dos
+preguntas (`is_admin`, `is_member`) comparten la misma llamada a `get_chat_member` y la misma
+caché con TTL: es la misma consulta, no dos.
 """
 
 from __future__ import annotations
@@ -22,6 +24,21 @@ from chupitobot.db.models import Group, GroupAdmin
 logger = logging.getLogger(__name__)
 
 _ESTADOS_DE_ADMIN = frozenset({"administrator", "creator"})
+# "left" y "kicked" quedan fuera a propósito: son justo los dos estados que Telegram usa
+# para decir "esta persona ya no está aquí".
+_ESTADOS_DE_MIEMBRO_DIRECTO = frozenset({"creator", "administrator", "member"})
+
+
+@dataclass(frozen=True, slots=True)
+class _Estado:
+    """Lo que responde una única llamada a `get_chat_member`, cacheado entero.
+
+    Una llamada a Telegram basta para saber si alguien es administrador Y si es miembro:
+    separarlas en dos cachés distintas duplicaría la consulta (y el TTL) para el mismo dato.
+    """
+
+    es_admin: bool
+    es_miembro: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,13 +67,13 @@ class AdminService:
         self._bot = bot
         self._ttl = cache_ttl_s
         self._clock = clock
-        self._cache: dict[tuple[int, int], tuple[bool, float]] = {}
+        self._cache: dict[tuple[int, int], tuple[_Estado, float]] = {}
 
     def invalidate_user(self, user_id: int) -> None:
         for clave in [c for c in self._cache if c[1] == user_id]:
             del self._cache[clave]
 
-    async def is_admin(self, chat_id: int, user_id: int, *, fresh: bool = True) -> bool:
+    async def _estado(self, chat_id: int, user_id: int, *, fresh: bool) -> _Estado:
         clave = (chat_id, user_id)
         if not fresh:
             guardado = self._cache.get(clave)
@@ -66,18 +83,36 @@ class AdminService:
         try:
             miembro = await self._bot.get_chat_member(chat_id=chat_id, user_id=user_id)
             es_admin = miembro.status in _ESTADOS_DE_ADMIN
+            es_miembro = miembro.status in _ESTADOS_DE_MIEMBRO_DIRECTO or (
+                miembro.status == "restricted" and bool(getattr(miembro, "is_member", False))
+            )
         except TelegramError as error:
-            # No conceder el permiso ante la duda. Un portero que falla en abierto no es un
-            # portero.
+            # No conceder el permiso ni la pertenencia ante la duda. Un portero que falla en
+            # abierto no es un portero.
             logger.warning(
-                "No se pudo verificar al admin (chat_id=%s): %s", chat_id, type(error).__name__
+                "No se pudo verificar la pertenencia (chat_id=%s): %s",
+                chat_id, type(error).__name__,
             )
             es_admin = False
+            es_miembro = False
 
-        self._cache[clave] = (es_admin, self._clock())
+        estado = _Estado(es_admin=es_admin, es_miembro=es_miembro)
+        self._cache[clave] = (estado, self._clock())
         if not es_admin:
             await self.unlink(chat_id, user_id)
-        return es_admin
+        return estado
+
+    async def is_admin(self, chat_id: int, user_id: int, *, fresh: bool = True) -> bool:
+        return (await self._estado(chat_id, user_id, fresh=fresh)).es_admin
+
+    async def is_member(self, chat_id: int, user_id: int, *, fresh: bool = True) -> bool:
+        """Pertenencia AHORA MISMO. Cuentan creator, administrator, member, y restricted con
+        is_member verdadero; left y kicked no. No hay tabla propia de miembros corrientes (a
+        diferencia de `GroupAdmin`), así que esto siempre pregunta a Telegram, con la misma
+        caché con TTL que `is_admin` -- comparten la misma llamada y la misma clave, así que
+        no hace falta una segunda caché para lo mismo.
+        """
+        return (await self._estado(chat_id, user_id, fresh=fresh)).es_miembro
 
     async def link(self, chat_id: int, user_id: int) -> None:
         async with self._session_factory() as session:
@@ -137,6 +172,30 @@ class AdminService:
         vigentes = []
         for grupo in grupos:
             if await self.is_admin(grupo.chat_id, user_id, fresh=False):
+                vigentes.append(grupo)
+        return vigentes
+
+    async def groups_member_of(self, user_id: int) -> list[Group]:
+        """Grupos que el bot conoce y donde esta persona es miembro AHORA MISMO.
+
+        A diferencia de `groups_for`, no hay tabla propia que filtre de antemano (no existe
+        un `GroupMember`, solo `GroupAdmin`): hay que preguntar a Telegram por cada grupo que
+        el bot no ha dejado. Usa la caché de `is_member` (fresh=False) para no repetir la
+        misma consulta en cada pulsación del panel de /marcador en privado; el momento de
+        enseñar de verdad los datos de un grupo concreto sí debe volver a preguntar con
+        fresh=True (ver `handlers/scoreboard.py`).
+        """
+        async with self._session_factory() as session:
+            grupos = list(
+                (
+                    await session.scalars(
+                        select(Group).where(Group.removed_at.is_(None)).order_by(Group.title)
+                    )
+                ).all()
+            )
+        vigentes = []
+        for grupo in grupos:
+            if await self.is_member(grupo.chat_id, user_id, fresh=False):
                 vigentes.append(grupo)
         return vigentes
 

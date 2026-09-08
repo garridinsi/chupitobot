@@ -33,6 +33,12 @@ class BotFalso:
     # Simula el Forbidden que Telegram devuelve al escribir por privado a alguien que nunca
     # ha iniciado conversación con el bot. Solo afecta al envío dirigido a este chat_id.
     error_al_enviar_a: dict[int, Exception] = field(default_factory=dict)
+    # Estado de pertenencia distinto por grupo, para probar a alguien que es miembro de unos
+    # grupos y no de otros. Si un chat_id no está aquí, se usa `status_miembro`.
+    status_por_chat: dict[int, str] = field(default_factory=dict)
+    # Simula que `get_chat_member` falla para un grupo concreto (p. ej. el bot ya no está
+    # ahí), sin afectar a la consulta de los demás grupos.
+    error_get_chat_member_en: dict[int, Exception] = field(default_factory=dict)
 
     async def set_message_reaction(
         self, chat_id: int, message_id: int, reaction: Any, **_: Any
@@ -49,8 +55,11 @@ class BotFalso:
         self.parse_modes.append(kwargs.get("parse_mode"))
 
     async def get_chat_member(self, chat_id: int, user_id: int) -> Any:
+        if chat_id in self.error_get_chat_member_en:
+            raise self.error_get_chat_member_en[chat_id]
+        estado = self.status_por_chat.get(chat_id, self.status_miembro)
         usuario = type("U", (), {"full_name": self.nombre_miembro})()
-        return type("M", (), {"status": self.status_miembro, "user": usuario})()
+        return type("M", (), {"status": estado, "user": usuario})()
 
     async def get_me(self) -> Any:
         return type("U", (), {"username": "ChupitoBot"})()
@@ -93,13 +102,16 @@ def contexto(servicios: tuple[Services, BotFalso]) -> ContextoFalso:
 def hacer_update(
     texto: str, *, chat_id: int = CHAT, user_id: int = 7, es_bot: bool = False,
     message_id: int = 55, como_pie_de_foto: bool = False, chat_type: str = Chat.SUPERGROUP,
+    language_code: str | None = None,
 ) -> Update:
     campos: dict[str, Any] = {"caption": texto} if como_pie_de_foto else {"text": texto}
     mensaje = Message(
         message_id=message_id,
         date=datetime.now(UTC),
         chat=Chat(id=chat_id, type=chat_type, title="Los del chupito"),
-        from_user=User(id=user_id, first_name="Quien Sea", is_bot=es_bot),
+        from_user=User(
+            id=user_id, first_name="Quien Sea", is_bot=es_bot, language_code=language_code
+        ),
         **campos,
     )
     return Update(update_id=1, message=mensaje)

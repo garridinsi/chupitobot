@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # Las claves son instancias, no clases: BotCommandScope no admite construirse sin el
 # argumento `type`, que ya fija cada subclase concreta.
 REPARTO_POR_AMBITO: Final[dict[BotCommandScope, list[str]]] = {
-    BotCommandScopeAllPrivateChats(): ["start", "help", "privacy"],
+    BotCommandScopeAllPrivateChats(): ["start", "marcador", "help", "privacy"],
     BotCommandScopeAllGroupChats(): ["marcador", "olvidame", "help", "privacy"],
     BotCommandScopeAllChatAdministrators(): [
         "config",

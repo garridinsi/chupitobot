@@ -19,6 +19,7 @@ despliega, qué grupos la usan) son de quien la opera y no viven aquí.
 | Limitador de ritmo | Encola y espacia las llamadas para respetar los límites de Telegram, con reintentos. No sustituye al cooldown: son problemas distintos. |
 | Menú de comandos por rol | Ámbitos de Telegram: privado, miembros de grupo y administradores. La lista de administradores repite los comunes porque los ámbitos **no se acumulan**. |
 | Superadministrador de solo lectura | `SUPER_ADMIN_IDS`, vacía por defecto. Ve todos los grupos, no puede editar ninguno. |
+| Estadísticas por privado | `/marcador` en el chat privado lista los grupos de los que eres miembro. Enseña lo mismo que enseñaría en el grupo, ni más ni menos, para no ampliar la audiencia de nada. |
 | Español e inglés | Con test de paridad de claves: una cadena sin traducir es un fallo de CI, no un descubrimiento en producción. |
 | Imagen Docker multiarquitectura | amd64 y arm64, publicada en GHCR. Healthcheck que distingue "vivo" de "vivo y sordo". |
 
@@ -26,7 +27,6 @@ despliega, qué grupos la usan) son de quien la opera y no viven aquí.
 
 | Qué | Por qué aún no |
 |---|---|
-| Consultar estadísticas por privado | Para no ensuciar el grupo cada vez que alguien mira el marcador. En construcción. |
 | Vigilar redacciones nuevas de error al reaccionar | El bot distingue "emoji prohibido aquí" de "mensaje saturado" por marcadores de texto, porque Telegram no publica códigos estables. Si aparece una redacción nueva, la regla quedará activa y rota en silencio. Hay que vigilar los avisos en producción y ampliar los marcadores. |
 | Caducar los recuentos por persona | `user_hits` crece indefinidamente. Minimización de datos: convendría caducarlos tras unos meses sin actividad. |
 

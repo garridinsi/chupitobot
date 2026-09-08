@@ -84,7 +84,10 @@ async def test_el_ambito_de_grupo_no_incluye_config() -> None:
     assert nombres == {"marcador", "olvidame", "help", "privacy"}
 
 
-async def test_el_ambito_privado_no_incluye_marcador_ni_config() -> None:
+async def test_el_ambito_privado_incluye_marcador_pero_no_config() -> None:
+    """`/marcador` funciona por privado desde que se puede consultar el marcador de los
+    grupos de los que se es miembro sin ensuciar el grupo (ver handlers/scoreboard.py).
+    `/config` sigue sin tener sentido fuera de un grupo: configura ESE grupo."""
     bot = BotFalsoDeComandos()
     await publicar_comandos(bot)  # type: ignore[arg-type]
 
@@ -95,9 +98,9 @@ async def test_el_ambito_privado_no_incluye_marcador_ni_config() -> None:
         and llamada["language_code"] == "es"
     )
     nombres = {c.command for c in llamada_privado["commands"]}
-    assert "marcador" not in nombres
+    assert "marcador" in nombres
     assert "config" not in nombres
-    assert nombres == {"start", "help", "privacy"}
+    assert nombres == {"start", "marcador", "help", "privacy"}
 
 
 def test_todos_los_comandos_publicados_corresponden_a_un_commandhandler_registrado() -> None:

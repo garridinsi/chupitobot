@@ -113,6 +113,32 @@ debería destruir de golpe el marcador acumulado.
 Un admin también puede borrar todos los datos de su grupo en cualquier momento desde el
 panel (`Ajustes` → `Borrar todos los datos de este grupo`), sin esperar a que pase nada.
 
+## `/marcador` por privado
+
+`/marcador` funciona también fuera del grupo, por privado, para que quien quiera mirar el
+marcador no tenga que ensuciar la conversación de los demás. La regla es sencilla y se
+decide en código, en `handlers/scoreboard.py`: **nadie puede ver en privado nada que no
+pudiera ver ya escribiendo `/marcador` en el grupo.**
+
+- Solo se listan los grupos donde el bot está y la persona es miembro **ahora mismo**,
+  comprobado en vivo contra Telegram (`getChatMember`), nunca contra una tabla propia: no
+  existe una tabla de miembros corrientes, a diferencia de la de administradores. Si alguien
+  se va de un grupo, ese grupo deja de aparecer en su lista la próxima vez que se comprueba.
+  Telegram no permite preguntar "en qué grupos está esta persona", solo al revés, así que la
+  lista sale de recorrer los grupos que el bot conoce uno por uno; si la consulta a Telegram
+  falla para alguno, ese grupo no se lista (ante la duda, no se enseña).
+- El top de personas se muestra en privado exactamente en las mismas condiciones que en el
+  grupo: solo si ese grupo tiene el ranking por persona activado.
+- Además del marcador, en privado se añade una línea con el recuento propio de quien
+  pregunta ("has dicho *tal palabra* N veces"). Es dato suyo, así que se muestra tanto si el
+  ranking del grupo está activado como si no — sale de `user_hits` únicamente si existe una
+  fila para esa persona en ese grupo.
+- No se amplía ninguna audiencia: solo cambia el sitio donde se lee.
+
+La comprobación de pertenencia comparte la misma llamada a `get_chat_member` y la misma
+caché con TTL que ya usaba la comprobación de administrador (`services/admins.py`), para no
+repetir la misma consulta a Telegram en cada pulsación del panel.
+
 ## Ranking por persona
 
 Desactivado por defecto. Un admin lo activa desde el panel de ajustes del grupo, y en ese

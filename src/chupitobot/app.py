@@ -33,7 +33,7 @@ from chupitobot.handlers.lifecycle import cmd_config, on_my_chat_member
 from chupitobot.handlers.panel.menu import cmd_start, on_callback_menu
 from chupitobot.handlers.panel.rules import on_callback_reglas, on_private_text
 from chupitobot.handlers.panel.settings import on_callback_ajustes
-from chupitobot.handlers.scoreboard import cmd_marcador
+from chupitobot.handlers.scoreboard import cmd_marcador, on_callback_marcador
 from chupitobot.logging_safety import configure_logging, error_handler
 from chupitobot.matching.cooldown import CooldownTracker
 from chupitobot.services.admins import AdminService
@@ -96,7 +96,9 @@ def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[typ
     application.add_handler(CommandHandler("help", cmd_help))
     application.add_handler(CommandHandler("privacy", cmd_privacy))
     application.add_handler(CommandHandler("config", cmd_config, filters=grupos))
-    application.add_handler(CommandHandler("marcador", cmd_marcador, filters=grupos))
+    application.add_handler(
+        CommandHandler("marcador", cmd_marcador, filters=grupos | privado)
+    )
     application.add_handler(CommandHandler("olvidame", cmd_olvidame, filters=grupos))
 
     application.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
@@ -110,6 +112,7 @@ def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[typ
     application.add_handler(
         CallbackQueryHandler(on_callback_ajustes, pattern=r"^(set:|cd:|lang:|rank:|wipe:)")
     )
+    application.add_handler(CallbackQueryHandler(on_callback_marcador, pattern=r"^mrc:"))
 
     application.add_handler(
         MessageHandler(privado & filters.TEXT & ~filters.COMMAND, on_private_text)
