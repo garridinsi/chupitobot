@@ -28,6 +28,10 @@ Lo hecho no se borra: se mueve al historial.
 
 | 2026-09-07 | Respaldos del volumen de producción | hecho | ChupitoBot entra en `/ruta/de/respaldos/run-backup.sh`, descubierto por `DATABASE_URL` y no por una lista a mano. Volcado con `iterdump()` en solo lectura (copiar el .db con WAL activo puede corromperlo). De paso: el validador acepta un mínimo de líneas propio, porque exigía 50 y rechazaba una base pequeña pero válida. 8 bases volcadas y validadas. |
 
+| 2026-09-08 | "Aviso cuando el bot se cae" (de una lista de mejoras propuestas) | en curso | Hoy el healthcheck marca `unhealthy` y nadie se entera; Docker no reinicia por estar enfermo, solo por morir. Vigilante en el servidor que avise por Telegram al detectar la transición. |
+
+| 2026-09-08 | "Configurar un user id de super admin, en mi instancia sería el mío" | en curso | `SUPER_ADMIN_IDS`, vacía por defecto. Alcance elegido: **solo lectura** — ve todos los grupos y su configuración, no puede editar ninguno. La verificación en vivo contra Telegram sigue gobernando TODA escritura, sin excepción para el superadministrador. Se registra cada acceso y se documenta en PRIVACY.md. |
+
 ## Descartado
 
 | Fecha | Qué | Por qué |
