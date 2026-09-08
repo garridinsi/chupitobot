@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Bitácora operativa de la instancia propia: no es opensource, no se versiona.
+BITACORA.md

@@ -16,7 +16,7 @@ Toda la configuración se hace desde un chat privado con el bot, donde cada admi
 gobierna los grupos en los que es administrador y en los que está el bot.
 
 El proyecto es open source y self-hostable. Además habrá una instancia pública operada por
-el autor en su servidor un servidor propio/contenedores.
+quien lo despliegue en su propia infraestructura.
 
 ## 2. Alcance
 
@@ -279,7 +279,7 @@ terceros. Requisitos añadidos:
 - Política de privacidad publicada y enlazada desde el README y desde `/privacy`.
 - Comando `/privacy` que resume, en el idioma del usuario, qué se guarda y qué no.
 - Botón de borrado total por grupo, y `/olvidame` por persona.
-- Backups del fichero SQLite dentro de la infraestructura existente en un servidor propio.
+- Backups del fichero SQLite, dentro del sistema de respaldos que tenga quien opere la instancia.
 
 ## 9. Errores y límites
 
