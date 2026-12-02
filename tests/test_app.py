@@ -26,20 +26,20 @@ def test_se_registran_todos_los_handlers() -> None:
     assert registrados.count("MessageHandler") == 2
 
 
-def test_los_mensajes_editados_no_llegan_a_la_ruta_caliente() -> None:
-    """D9 del spec: contar las ediciones permitiría inflar el marcador editando un
-    mensaje cincuenta veces. El filtro UpdateType.MESSAGE es lo que lo impide."""
-    from telegram.ext import MessageHandler, filters
+def test_las_ediciones_llegan_a_la_ruta_caliente_y_se_piden_a_telegram() -> None:
+    """Escribir mal, editar y que salte debe funcionar (D9): el handler admite ediciones y
+    `allowed_updates` las pide, porque Telegram no las envía si no se piden."""
+    from telegram.ext import MessageHandler
 
     app = construir_aplicacion(Settings(bot_token="123:abc", _env_file=None))
     de_grupo = [
         h
         for grupo in app.handlers.values()
         for h in grupo
-        if isinstance(h, MessageHandler) and "UpdateType.MESSAGE" in repr(h.filters)
+        if isinstance(h, MessageHandler) and "EDITED_MESSAGE" in repr(h.filters)
     ]
-    assert de_grupo, "el handler de grupo no filtra por UpdateType.MESSAGE"
-    assert filters.UpdateType.EDITED_MESSAGE.check_update is not None
+    assert de_grupo, "el handler de grupo no admite mensajes editados"
+    assert "edited_message" in app_module.UPDATES_PERMITIDOS
 
 
 def test_el_error_handler_esta_puesto() -> None:

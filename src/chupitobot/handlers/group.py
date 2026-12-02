@@ -53,9 +53,10 @@ def _emoji_rechazado_por_el_grupo(error: BadRequest) -> bool:
 
 
 async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    mensaje = update.message
+    mensaje = update.effective_message
     if mensaje is None:
         return
+    es_edicion = update.edited_message is not None
     texto = mensaje.text or mensaje.caption
     if not texto:
         return
@@ -65,6 +66,9 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     chat_id = mensaje.chat_id
     svc = services(context)
+    # D9: una edición solo cuenta si el mensaje aún no había acertado.
+    if es_edicion and svc.counted.ya_conto(chat_id, mensaje.message_id):
+        return
     config = svc.rules.get(chat_id)
     if config is None or not config.index:
         return
@@ -73,6 +77,7 @@ async def on_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not coincidencias:
         return
 
+    svc.counted.marcar(chat_id, mensaje.message_id)
     svc.counters.record(
         chat_id,
         [regla.rule_id for regla in coincidencias],

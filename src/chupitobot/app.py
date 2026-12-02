@@ -60,6 +60,10 @@ LIMITE_GRUPO_PERIODO_S = 60
 MAX_REINTENTOS_LIMITADOR = 3
 
 
+# `edited_message` hay que pedirlo: Telegram no lo envía por defecto con allowed_updates.
+UPDATES_PERMITIDOS = ["message", "edited_message", "callback_query", "my_chat_member"]
+
+
 def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[type-arg]
     engine = create_engine(settings.database_url)
     session_factory = create_session_factory(engine)
@@ -120,7 +124,7 @@ def construir_aplicacion(settings: Settings) -> Application:  # type: ignore[typ
     application.add_handler(
         MessageHandler(
             grupos
-            & filters.UpdateType.MESSAGE  # sin esto llegarían también las ediciones (D9)
+            & (filters.UpdateType.MESSAGE | filters.UpdateType.EDITED_MESSAGE)  # D9
             & (filters.TEXT | filters.CAPTION)
             & ~filters.COMMAND,
             on_group_message,
@@ -208,10 +212,10 @@ def main() -> None:
             port=settings.webhook_port,
             webhook_url=settings.webhook_url,
             secret_token=settings.webhook_secret_token or None,
-            allowed_updates=["message", "callback_query", "my_chat_member"],
+            allowed_updates=UPDATES_PERMITIDOS,
         )
     else:
-        application.run_polling(allowed_updates=["message", "callback_query", "my_chat_member"])
+        application.run_polling(allowed_updates=UPDATES_PERMITIDOS)
 
 
 if __name__ == "__main__":

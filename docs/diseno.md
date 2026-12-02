@@ -77,13 +77,13 @@ Estas restricciones no son detalles de implementación: dictan el producto.
 | D6 | `ñ` y `ç` se preservan al normalizar | NFKD descompone `ñ` en `n` + tilde combinante; quitar todos los diacríticos haría que `año` y `ano` fueran la misma palabra. |
 | D7 | Empate: gana la regla de menor `position`; si está en cooldown, pasa a la siguiente | El admin controla el orden y lo ve. Pasar el turno evita que una regla popular silencie a las demás. |
 | D8 | El contador cuenta apariciones, no reacciones | Se cuentan "las veces que sale la palabra". Con cooldown, reacciones y apariciones divergen. |
-| D9 | Las ediciones de mensajes se ignoran | Contarlas permitiría inflar el marcador editando un mensaje cincuenta veces. |
+| D9 | Una edición cuenta solo si el mensaje original no había acertado | Escribir mal, corregir y que salte es legítimo; editar cincuenta veces para inflar el marcador no. Se recuerda en memoria (sin texto) qué mensajes ya contaron, 48 h, con tope. Tras un reinicio, un mensaje ya contado puede contar una vez más si se edita. Antes las ediciones se ignoraban del todo y la palabra añadida al editar nunca saltaba. |
 | D10 | Sin tabla de eventos: el contador es una columna `INTEGER` | Un `UPDATE hit_count = hit_count + 1` es irreversible por construcción: de un 47 no se reconstruye ninguna conversación. Una tabla de eventos con autor y timestamp sería exactamente el registro de conversaciones que el proyecto promete no tener. |
 | D11 | Ranking por persona opt-in y anunciado en el grupo al activarse | Es dato personal bajo RGPD. La transparencia no es opcional cuando se perfila a gente que no ha instalado nada. |
 | D12 | Verificación de administrador en vivo antes de cada escritura | Fiarse de una lista guardada es cómo un ex-admin sigue mandando en el grupo tres meses después. |
 | D13 | Los cooldowns viven solo en memoria | No son datos que merezcan disco. Reiniciar el bot los resetea; es irrelevante. |
 | D14 | AGPL-3.0 | Impide que alguien coja el código, le quite el filtro de logs y lo ofrezca como servicio cerrado. Coherente con una promesa de privacidad auditable. |
-| D15 | Los pies de foto y vídeo cuentan igual que el texto | Quien manda una foto con el pie "esto pide cerveza" espera la reacción. Es un filtro más, no una arquitectura más. Las ediciones se siguen ignorando (D9). |
+| D15 | Los pies de foto y vídeo cuentan igual que el texto | Quien manda una foto con el pie "esto pide cerveza" espera la reacción. Es un filtro más, no una arquitectura más. Las ediciones siguen la regla D9. |
 
 ## 5. Arquitectura
 

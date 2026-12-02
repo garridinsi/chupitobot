@@ -302,3 +302,37 @@ async def test_linked_admins_excluye_a_quien_dejo_de_ser_admin(
     bot.status_miembro = "member"
     servicio.admins.invalidate_user(7)  # simula que ha pasado el minuto de caché
     assert await servicio.admins.linked_admins(CHAT) == []
+
+
+async def test_una_edicion_que_añade_la_palabra_hace_saltar_la_reaccion(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await on_group_message(hacer_update("una cerv"), cast(Any, contexto))
+    assert bot.reacciones == []
+    await on_group_message(hacer_update("una cerveza", editado=True), cast(Any, contexto))
+    assert bot.reacciones == [(CHAT, 55, "🍾")]
+
+
+async def test_editar_un_mensaje_ya_contado_no_vuelve_a_contar(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await on_group_message(hacer_update("una cerveza"), cast(Any, contexto))
+    for _ in range(3):
+        await on_group_message(hacer_update("otra cerveza", editado=True), cast(Any, contexto))
+    assert len(bot.reacciones) == 1
+    assert servicio.counted.ya_conto(CHAT, 55)
+
+
+async def test_varias_ediciones_que_aciertan_cuentan_una_sola_vez(
+    servicios: tuple[Services, BotFalso], contexto: ContextoFalso
+) -> None:
+    servicio, bot = servicios
+    await servicio.rules.add_rule(CHAT, "cerveza", "🍾")
+    await on_group_message(hacer_update("nada"), cast(Any, contexto))
+    for _ in range(5):
+        await on_group_message(hacer_update("cerveza", editado=True), cast(Any, contexto))
+    assert len(bot.reacciones) == 1

@@ -102,7 +102,7 @@ def contexto(servicios: tuple[Services, BotFalso]) -> ContextoFalso:
 def hacer_update(
     texto: str, *, chat_id: int = CHAT, user_id: int = 7, es_bot: bool = False,
     message_id: int = 55, como_pie_de_foto: bool = False, chat_type: str = Chat.SUPERGROUP,
-    language_code: str | None = None,
+    language_code: str | None = None, editado: bool = False,
 ) -> Update:
     campos: dict[str, Any] = {"caption": texto} if como_pie_de_foto else {"text": texto}
     mensaje = Message(
@@ -114,4 +114,6 @@ def hacer_update(
         ),
         **campos,
     )
+    if editado:
+        return Update(update_id=1, edited_message=mensaje)
     return Update(update_id=1, message=mensaje)

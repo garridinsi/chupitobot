@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
+
+from chupitobot.matching.counted import CountedMessages
 
 if TYPE_CHECKING:
     from chupitobot.config import Settings
@@ -22,6 +24,7 @@ class Services:
     counters: CounterService
     admins: AdminService
     cooldowns: CooldownTracker
+    counted: CountedMessages = field(default_factory=CountedMessages)
 
 
 def services(context: Any) -> Services:
